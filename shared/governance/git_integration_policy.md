@@ -116,6 +116,17 @@ history rewriting, arbitrary remote targets, or bypassing capabilities.
    one review note in the receipt commit; multiple appended notes or other
    field edits invalidate receipt-only coverage. If preflight stops, diagnose
    its exact finding and renew the receipt against the current committed batch.
+   To commit the final private Git task's own closure after it has finalized,
+   its existing private-Git lease may be used with `workspace agent lease
+   close-private-audit`. This command creates the audit commit itself; it does
+   not grant general Git metadata access after task finalization. The
+   terminal check permits only that task record, its day ledger and linked PLAN;
+   any other private worktree or index change blocks it. The task must have
+   completed successfully with validation passed, and the lease must still be
+   active and match the task owner and session.
+   If that lease expires, `workspace agent lease reissue-private-audit` may
+   reissue it with explicit user authorization; the replacement is limited to
+   this terminal command and cannot authorize ordinary writes.
    Do not create successive TASKs to integrate each other's closure records or
    merge directly after a STOP. Record historical deviations truthfully in the
    corrective task; a later receipt does not retroactively authorize them.

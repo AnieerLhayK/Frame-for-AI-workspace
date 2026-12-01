@@ -521,11 +521,15 @@ def dispatch(args: argparse.Namespace) -> int:
             command.append(args.agent_id)
         elif args.action == "lease":
             command.append(args.lease_action)
-            if args.lease_action in ('validate', 'revoke'):
+            if args.lease_action in ('validate', 'revoke', 'close-private-audit', 'reissue-private-audit'):
                 command.append(args.lease_file)
-            if args.lease_action in ('issue', 'revoke'):
+            if args.lease_action in ('issue', 'revoke', 'reissue-private-audit'):
                 for flag, value in (('--task-id', args.task_id), ('--session-id', args.session_id), ('--agent', args.agent)):
                     command.extend([flag, value])
+            if args.lease_action == 'close-private-audit':
+                command.extend(['--task-id', args.task_id, '--agent', args.agent])
+            if args.lease_action == 'reissue-private-audit':
+                command.extend(['--approval', args.approval, '--hours', str(args.hours)])
             if args.lease_action == 'issue':
                 for flag, value in (('--capability', args.capability), ('--hours', str(args.hours)),
                                     ('--approval', args.approval), ('--purpose', args.purpose),
