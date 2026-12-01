@@ -185,7 +185,7 @@ function Get-ProtocolStatus {
 }
 
 function Get-RuntimeLoopStatus {
-  param([Parameter(Mandatory = $true)][string]$WorkspaceRoot)
+  param([Parameter(Mandatory = $true)][string]$WorkspaceRoot, [Parameter(Mandatory = $true)]$Manifest)
 
   $paths = @(
     @{ Component = "runtime-loop-directory"; RelativePath = "packages/character-system/reports/runtime-loop"; PathType = "Container" },
@@ -202,6 +202,11 @@ function Get-RuntimeLoopStatus {
 
   foreach ($entry in $paths) {
     $path = Resolve-WorkspacePath -WorkspaceRoot $WorkspaceRoot -Path $entry.RelativePath
+    if ($entry.Component -in @("diagnosis-ledger", "patch-ledger") -and
+        $null -ne $Manifest.PSObject.Properties['private_storage'] -and $Manifest.private_storage.active) {
+      $filename = if ($entry.Component -eq "diagnosis-ledger") { "diagnosis_ledger.md" } else { "patch_ledger.md" }
+      $path = Join-Path ([string]$Manifest.runtime_roots.workspace_private) "ledgers/character-system/$filename"
+    }
     [pscustomobject]@{
       Component = $entry.Component
       RelativePath = $entry.RelativePath
@@ -414,7 +419,7 @@ $projectionStatuses = $manifest.projections | ForEach-Object { Get-ProjectionSta
 $requiredStatuses = foreach ($skill in $manifest.skills) { Get-SkillFileStatus -Skill $skill -WorkspaceRoot $workspaceRoot -Kind "required" }
 $optionalStatuses = foreach ($skill in $manifest.skills) { Get-SkillFileStatus -Skill $skill -WorkspaceRoot $workspaceRoot -Kind "optional" }
 $protocolStatuses = $manifest.protocols | ForEach-Object { Get-ProtocolStatus -Protocol $_ -WorkspaceRoot $workspaceRoot }
-$runtimeLoopStatuses = Get-RuntimeLoopStatus -WorkspaceRoot $workspaceRoot
+$runtimeLoopStatuses = Get-RuntimeLoopStatus -WorkspaceRoot $workspaceRoot -Manifest $manifest
 $protocolValidationStatuses = Get-ProtocolValidationStatus -WorkspaceRoot $workspaceRoot
 $manifestPortabilityStatuses = Get-ManifestPortabilityStatus -WorkspaceRoot $workspaceRoot
 $hardcodedFindings = @(Get-HardcodedPathFindings -WorkspaceRoot $workspaceRoot -Manifest $manifest)

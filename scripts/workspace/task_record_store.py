@@ -12,7 +12,6 @@ from typing import Any
 from scripts.workspace.project_context import TASK_RECORDS_ROOT
 from scripts.workspace.runtime import WORKSPACE_ROOT as ROOT
 RECORD_ROOT = TASK_RECORDS_ROOT
-SCHEMA_PATH = RECORD_ROOT / "schema.json"
 TASK_ID = re.compile(r"^TASK-\d{8}-[A-Za-z0-9-]+$")
 STATUSES = {"in_progress", "successful", "failed", "cancelled"}
 VALIDATIONS = {"not_run", "passed", "failed", "blocked"}
@@ -33,6 +32,8 @@ def record_path(task_id: str, started_at: str) -> Path:
     )
 
 def read_record(task_id: str) -> tuple[Path, dict[str, Any]]:
+    if not RECORD_ROOT.is_dir():
+        raise ValueError(f"Task record store is missing: {RECORD_ROOT}")
     matches = list(RECORD_ROOT.glob(f"*/*/*/{task_id}.json"))
     if len(matches) != 1:
         raise ValueError(
@@ -272,6 +273,8 @@ def active_registration(
     }
 
 def records() -> list[dict[str, Any]]:
+    if not RECORD_ROOT.is_dir():
+        raise ValueError(f"Task record store is missing: {RECORD_ROOT}")
     result = []
     for path in RECORD_ROOT.glob("*/*/*/TASK-*.json"):
         result.append(json.loads(path.read_text(encoding="utf-8")))

@@ -81,6 +81,7 @@ def generate_public_manifest(source_manifest: Path) -> str:
     }
     data["output_roots"] = {"workspace": "${DATA_ROOT}/out/workspace"}
     data["runtime_roots"] = {"staging": "${DATA_ROOT}/codex/cache/staging"}
+    data.pop("private_storage", None)
     data["external_roots"] = {
         "research": "${DATA_ROOT}/research",
         "raw_skills": "${DATA_ROOT}/research/skills",

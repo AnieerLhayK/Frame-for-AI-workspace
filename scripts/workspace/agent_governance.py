@@ -656,6 +656,40 @@ def managed_platform_publisher(
     return publisher
 
 
+PRIVATE_RECORD_MAPPINGS = (
+    ("records/tasks", "PROJECT_CONTEXT/tasks/records", "workflow_record"),
+    ("records/plans", "PROJECT_CONTEXT/tasks/records", "workflow_record"),
+    ("ledgers/tasks", "PROJECT_CONTEXT/tasks/ledger", "workflow_record"),
+    ("records/character-system/diagnoses", "packages/character-system/reports/runtime-loop/diagnoses", "runtime_record"),
+    ("records/character-system/handoffs", "packages/character-system/reports/runtime-loop/handoffs", "runtime_record"),
+    ("records/character-system/patches", "packages/character-system/reports/runtime-loop/patches", "runtime_record"),
+    ("records/character-system/validations", "packages/character-system/reports/runtime-loop/validations", "runtime_record"),
+    ("ledgers/character-system", "packages/character-system/reports/runtime-loop/ledgers", "runtime_record"),
+)
+
+
+def private_record_mapping(manifest: dict[str, Any], value: str) -> tuple[str, str] | None:
+    private = manifest.get("private_storage", {})
+    root = manifest.get("runtime_roots", {}).get("workspace_private", "")
+    if not isinstance(private, dict) or private.get("active") is not True or not root or not is_absolute_path(value):
+        return None
+    if ".." in PureWindowsPath(value).parts or ".." in PurePosixPath(value).parts:
+        return None
+    native_value = Path(value)
+    native_root = Path(str(root))
+    if native_value.is_absolute() and native_root.is_absolute():
+        value = str(native_value.resolve())
+        root = str(native_root.resolve())
+    for source in (str(WORKSPACE_ROOT), str(manifest.get("workspace", {}).get("source_of_truth", ""))):
+        if source and absolute_path_relative_to(str(root), source) is not None:
+            return None
+    for suffix, original, surface in PRIVATE_RECORD_MAPPINGS:
+        relative = absolute_path_relative_to(value, str(root).rstrip("\\/") + "/" + suffix)
+        if relative is not None:
+            return original + ("/" + relative if relative else ""), surface
+    return None
+
+
 def classify_path(
     policy: dict[str, Any],
     manifest: dict[str, Any],
@@ -687,6 +721,16 @@ def classify_path(
                 "publisher": "",
                 "requires_external_write": False,
             }
+
+    private_mapping = private_record_mapping(manifest, value)
+    if private_mapping:
+        _, surface_id = private_mapping
+        surface = next((item for item in policy.get("surface_classes", []) if item.get("id") == surface_id), None)
+        if not surface:
+            raise ValueError(f"Missing surface classification: {surface_id}")
+        return {"surface": surface_id, "required_capability": str(surface["required_capability"]),
+                "path": value, "workspace_relative": "", "platform": "", "publisher": "",
+                "requires_external_write": False}
 
     relative: str | None = None
     if is_absolute_path(value):
@@ -783,6 +827,9 @@ def check_task_write(policy: dict, manifest: dict, *, agent_name: str,
     task = resolve_task(registration["task_type"], record["owner"].get("bindings", []))
     path = target["workspace_relative"] or target["path"]
     scopes = [*task["context"]["write_scope"], registration["path"]]
+    if private_record_mapping(manifest, registration["path"]):
+        from scripts.workspace.task_records import private_review_receipt_path
+        scopes.append(private_review_receipt_path(record_id).relative_to(WORKSPACE_ROOT).as_posix())
     if (target["surface"] == "external_environment"
             and registration["task_type"] == "cleanup_migration"
             and kwargs.get("acting_skill") == "disk-scan-reporter"):
@@ -806,7 +853,8 @@ def check_task_write(policy: dict, manifest: dict, *, agent_name: str,
                         and is_absolute_path(value) and not any(c in value for c in "*?[]")):
                     if normalize_relative(value).casefold() == normalize_relative(path).casefold():
                         scopes.append(path)
-    if not any(scope_matches(path, scope) for scope in scopes):
+    private_mapping = private_record_mapping(manifest, path)
+    if not any(scope_matches(path, scope) or (private_mapping and scope_matches(private_mapping[0], scope)) for scope in scopes):
         raise ValueError("target is outside the task write scope")
     result = check_access(policy, manifest, agent_name=agent_name, operation="write", raw_path=raw_path, **kwargs)
     result["task_registration"] = registration
@@ -1018,9 +1066,7 @@ def issue_lease(*, task_id: str, session_id: str, agent: str, capabilities: list
     name = lease_id or f"lease-{uuid4().hex}"
     if not name or any(c not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_' for c in name):
         raise ValueError('invalid lease id')
-    if include_children and record.get('task_type') != 'disk_scan_report_retention':
-        raise ValueError('recursive scope is reserved for report retention')
-    if include_children:
+    if include_children and record.get('task_type') == 'disk_scan_report_retention':
         report_roots = [value for key, _, value in (binding.partition('=') for binding in bindings)
                         if key == 'report-retention-root']
         lease_paths = [value for key, _, value in (binding.partition('=') for binding in bindings)
@@ -1031,6 +1077,19 @@ def issue_lease(*, task_id: str, session_id: str, agent: str, capabilities: list
                 not absolute_paths_equal(str(expected_path), lease_paths[0]) or hours > 1 or
                 capabilities != ['environment_write']):
             raise ValueError('report retention lease must match the exact task bindings')
+    elif include_children and record.get('task_type') == 'workspace_private_data_migration':
+        private_value = manifest.get('runtime_roots', {}).get('workspace_private')
+        if not isinstance(private_value, str) or not Path(private_value).is_absolute():
+            raise ValueError('private Git lease requires an absolute declared private root')
+        private_root = Path(private_value).resolve()
+        git_root = private_root / '.git'
+        if (private_root.is_relative_to(WORKSPACE_ROOT.resolve()) or git_root.resolve() != git_root
+                or len(paths) != 1 or not absolute_paths_equal(paths[0], str(git_root))
+                or Path(paths[0]).resolve() != git_root or capabilities != ['environment_write']
+                or hours > 1 or agent != 'codex' or external or isolation.get('mode') != 'exact_paths'):
+            raise ValueError('private Git lease requires the exact approved metadata tree for at most one hour')
+    elif include_children:
+        raise ValueError('recursive scope is reserved for designated bounded workflows')
     if 'structural_write' in capabilities:
         worktree = isolation.get('worktree_path', '')
         branch = isolation.get('branch', '')
@@ -1057,6 +1116,8 @@ def issue_lease(*, task_id: str, session_id: str, agent: str, capabilities: list
              'purpose': purpose, 'capabilities': capabilities, 'path_scopes': lease_scopes,
              'starts_at': issued.isoformat(), 'expires_at': (issued + timedelta(hours=hours)).isoformat(),
              'status': 'active', 'isolation': isolation, 'task_id': task_id, 'session_id': session_id}
+    if include_children and record.get('task_type') == 'workspace_private_data_migration':
+        lease['private_git_tree'] = True
     if extra:
         if set(extra) & set(lease):
             raise ValueError('extra fields may not override lease fields')
@@ -1209,6 +1270,21 @@ def lease_allows(
         validation["errors"].append(f"lease does not grant {capability}")
         return False, validation
     comparable = target["workspace_relative"] or target["path"]
+    if ".." in PureWindowsPath(comparable).parts or ".." in PurePosixPath(comparable).parts:
+        validation["errors"].append("target path contains traversal")
+        return False, validation
+    if lease.get("private_git_tree") is True:
+        scopes = lease.get("path_scopes", [])
+        if not scopes:
+            validation["errors"].append("private Git metadata root is missing")
+            return False, validation
+        git_root = Path(str(scopes[0]))
+        target_path = Path(comparable)
+        if (not git_root.is_absolute() or git_root.name != ".git" or not target_path.is_absolute()
+                or git_root.resolve() != git_root.absolute()
+                or not target_path.resolve().is_relative_to(git_root.resolve())):
+            validation["errors"].append("target escapes the private Git metadata tree")
+            return False, validation
     if not any(
         path_matches(comparable, str(scope))
         for scope in lease.get("path_scopes", [])
@@ -1306,8 +1382,9 @@ def check_access(
     required = target["required_capability"]
     allowed = required in resolved["capabilities"]
     comparable = target["workspace_relative"] or target["path"]
+    private_mapping = private_record_mapping(manifest, comparable)
     scope_allowed = any(
-        path_matches(comparable, str(scope))
+        path_matches(comparable, str(scope)) or (private_mapping and path_matches(private_mapping[0], str(scope)))
         for scope in resolved["path_scopes"]
     )
     if allowed and not scope_allowed:
@@ -1902,6 +1979,7 @@ def add_lease_commands(commands: Any, *, destination: str) -> None:
     issue.add_argument('--branch')
     issue.add_argument('--worktree-path')
     issue.add_argument('--cleanup-plan', help='Approved cleanup plan digest, when applicable.')
+    issue.add_argument('--private-git-tree', action='store_true', help='Scope this approved migration lease to the declared private Git metadata tree.')
     issue.add_argument('--external-client-root')
     issue.add_argument('--issuer-task-id', help='Active Codex issuer task when granting another agent.')
     issue.add_argument('--issuer-session-id', help='Session owning the Codex issuer task.')
@@ -2085,6 +2163,7 @@ def main() -> int:
                                       hours=args.hours, approval=args.approval, purpose=args.purpose,
                                       isolation=isolation, policy=policy,
                                       extra={'cleanup_plan': args.cleanup_plan} if args.cleanup_plan else None,
+                                      include_children=args.private_git_tree,
                                       external_client_root=args.external_client_root,
                                       issuer_task_id=args.issuer_task_id,
                                       issuer_session_id=args.issuer_session_id)

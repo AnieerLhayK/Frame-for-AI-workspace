@@ -324,8 +324,8 @@ def verify_changes(
         for change in changes
         if any(status.startswith("R") for status in change.statuses)
     )
-    manifest = load_manifest() if agent_id else None
-    registry = load_registry() if agent_id else None
+    manifest = load_manifest() if agent_id or batch_owners else None
+    registry = load_registry() if agent_id or batch_owners else None
 
     for change in changes:
         in_scope = any(
@@ -335,8 +335,8 @@ def verify_changes(
         for owner in batch_owners:
             if any(scope_matches(change.path, scope) for scope in owner["write_scope"]):
                 access = check_access(
-                    governance_policy, load_manifest(), agent_name=owner["agent"],
-                    operation="write", raw_path=change.path, registry=load_registry(), branch=branch,
+                    governance_policy, manifest, agent_name=owner["agent"],
+                    operation="write", raw_path=change.path, registry=registry, branch=branch,
                 )
                 if access["status"] == "ALLOW":
                     covering_tasks.append(owner["task_id"])

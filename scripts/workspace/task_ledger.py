@@ -13,10 +13,10 @@ from typing import Any
 
 import yaml
 
-from scripts.workspace.project_context import TASK_LEDGER_ROOT
+from scripts.workspace.project_context import TASK_LEDGER_ROOT, TASKS_ROOT, private_storage_root
 from scripts.workspace.runtime import WORKSPACE_ROOT
 DESTINATION = TASK_LEDGER_ROOT
-MIGRATION_RECEIPT = DESTINATION / "migration_receipt.yaml"
+MIGRATION_RECEIPT = TASKS_ROOT / "ledger" / "migration_receipt.yaml"
 LEGACY_DIRECTORY = DESTINATION / "legacy"
 ENTRY = re.compile(r"(?=^### TASK-)", re.MULTILINE)
 DATE = re.compile(r"^- Date: (\d{4})-(\d{2})-(\d{2})\s*$", re.MULTILINE)
@@ -125,7 +125,16 @@ def git_blob_matches(receipt: dict[str, Any]) -> bool | None:
         capture_output=True,
         check=False,
     )
-    return result.returncode == 0 and hashlib.sha256(result.stdout).hexdigest().upper() == expected_hash.upper()
+    if result.returncode == 0:
+        return hashlib.sha256(result.stdout).hexdigest().upper() == expected_hash.upper()
+    private_root = private_storage_root(WORKSPACE_ROOT)
+    if private_root:
+        evidence = private_root / "evidence/ledger/pre-migration.md"
+        try:
+            return hashlib.sha256(evidence.read_bytes()).hexdigest().upper() == expected_hash.upper()
+        except OSError:
+            return False
+    return False
 
 
 def validate() -> bool:

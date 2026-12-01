@@ -10,10 +10,10 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from scripts.workspace.project_context import TASK_RECORDS_ROOT
+from scripts.workspace.project_context import PLAN_RECORDS_ROOT
 from scripts.workspace.runtime import WORKSPACE_ROOT as ROOT
 
-RECORD_ROOT = TASK_RECORDS_ROOT
+RECORD_ROOT = PLAN_RECORDS_ROOT
 PLAN_ID = re.compile(r"^PLAN-\d{8}-\d{3}$")
 PLAN_KINDS = {"spec", "ticket", "triage", "decision"}
 PLAN_STATUSES = {"draft", "ready", "claimed", "in_progress", "completed", "cancelled"}
@@ -32,6 +32,8 @@ def record_path(record_id: str, created_at: str) -> Path:
 
 
 def _read(record_id: str) -> tuple[Path, dict[str, Any]]:
+    if not RECORD_ROOT.is_dir():
+        raise ValueError(f"Plan record store is missing: {RECORD_ROOT}")
     matches = list(RECORD_ROOT.glob(f"*/*/*/{record_id}.json"))
     if len(matches) != 1:
         raise ValueError(f"Expected exactly one planning record for {record_id}; found {len(matches)}")
@@ -68,6 +70,8 @@ def _next_id(prefix: str, created_at: str) -> str:
 
 
 def plans() -> list[dict[str, Any]]:
+    if not RECORD_ROOT.is_dir():
+        raise ValueError(f"Plan record store is missing: {RECORD_ROOT}")
     result = [json.loads(path.read_text(encoding="utf-8")) for path in RECORD_ROOT.glob("*/*/*/PLAN-*.json")]
     return sorted(result, key=lambda item: (item["created_at"], item["plan_id"]), reverse=True)
 

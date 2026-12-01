@@ -268,8 +268,12 @@ def main() -> int:
             tf_norm = tf.replace("\\", "/")
             src_file = workspace_root / tf_norm
             if not src_file.is_file():
-                warnings.append(f"Template source not found: {tf_norm}")
-                continue
+                tracked_template = workspace_root / template_rel
+                if tracked_template.is_file() and tf_norm != "workspace_manifest.yaml":
+                    src_file = tracked_template
+                else:
+                    warnings.append(f"Template source not found: {tf_norm}")
+                    continue
             try:
                 if tf_norm == "workspace_manifest.yaml":
                     scrubbed = generate_public_manifest(src_file)

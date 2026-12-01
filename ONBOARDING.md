@@ -19,6 +19,8 @@ cd Frame-for-AI-workspace
 
 ## Step 2: Configure Template Variables
 
+For a fresh public template with private storage inactive, use:
+
 ```bash
 # Copy template files to real names
 cp workspace_manifest.yaml.template workspace_manifest.yaml
@@ -29,6 +31,10 @@ cp mcp/configs/wps-agent.mcp.json.template mcp/configs/wps-agent.mcp.json
 # with your actual local paths. See PATH_MAPPING_REFERENCE.md for details.
 ```
 
+When `private_storage.active` is true, place the two rendered MCP files under
+`runtime_roots.workspace_private/config/mcp/` instead. The runtime reads that
+private location; the commands above apply only to the inactive public template.
+
 Or run the conservative helper:
 
 ```bash
@@ -37,7 +43,7 @@ python scripts/setup_public_workspace.py
 
 The helper prepares only the framework's own basic functions. It does
 not configure provider credentials, AI-platform plugins, or external model
-settings.
+settings. Use it for a fresh public template with private storage inactive.
 
 ## Step 3: Install Dependencies
 

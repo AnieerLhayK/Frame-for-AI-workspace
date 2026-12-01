@@ -1,4 +1,6 @@
-# Local MCP installs and runtime artifacts. Keep README.md and configs/*.json
-# tracked as reproducible setup notes and templates.
+# Local MCP installs, runtime artifacts and generated machine configuration.
+# Reproducible configuration templates remain tracked.
 /servers/
 /downloads/
+/configs/installed-local.mcp.json
+/configs/wps-agent.mcp.json

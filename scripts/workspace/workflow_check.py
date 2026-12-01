@@ -18,6 +18,16 @@ from scripts.workspace.verify_change_scope import WORKSPACE_ROOT, verify_changes
 CommandRunner = Callable[[Sequence[str]], subprocess.CompletedProcess[str]]
 
 
+def registration_scopes(registration: dict[str, Any], record_id: str) -> list[str]:
+    scopes = [registration["path"]]
+    from scripts.workspace import task_records, task_record_store
+    record_path = Path(registration["path"])
+    if task_records.PRIVATE_STORAGE_ACTIVE and record_path.is_absolute() and record_path.resolve().is_relative_to(task_record_store.RECORD_ROOT.resolve()):
+        from scripts.workspace.task_records import private_review_receipt_path
+        scopes.append(private_review_receipt_path(record_id).relative_to(WORKSPACE_ROOT).as_posix())
+    return scopes
+
+
 def run_command(arguments: Sequence[str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         list(arguments),
@@ -26,6 +36,23 @@ def run_command(arguments: Sequence[str]) -> subprocess.CompletedProcess[str]:
         text=True,
         check=False,
     )
+
+
+def path_batches(paths: Sequence[str], limit: int = 6000) -> list[list[str]]:
+    """Keep Git path arguments within Windows command-line limits."""
+    batches: list[list[str]] = []
+    current: list[str] = []
+    size = 0
+    for path in paths:
+        cost = len(path) + 4
+        if current and size + cost > limit:
+            batches.append(current)
+            current, size = [], 0
+        current.append(path)
+        size += cost
+    if current:
+        batches.append(current)
+    return batches
 
 
 def batch_member_metadata(record_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -50,7 +77,7 @@ def batch_member_metadata(record_id: str) -> tuple[dict[str, Any], dict[str, Any
     if "workspace_write" not in (record.get("registration") or {}).get("operations", []):
         raise ValueError("batch TASK must declare workspace_write")
     record_path = Path(record_path)
-    if record_path.is_absolute():
+    if record_path.is_absolute() and record_path.is_relative_to(WORKSPACE_ROOT):
         record_path = record_path.relative_to(WORKSPACE_ROOT)
     return {"task_type": record.get("task_type"), "git_baseline": record.get("git_baseline"),
             "path": record_path.as_posix()}, record
@@ -124,7 +151,7 @@ def check_workflow(
                 raise ValueError("batch TASK requires recorded string bindings; renew legacy registration")
             member_task = resolve_task(member["task_type"], member_bindings)
             batch_owners.append({"task_id": batch_id, "agent": owner["agent"],
-                                 "write_scope": [*member_task["context"]["write_scope"], member["path"]]})
+                                 "write_scope": [*member_task["context"]["write_scope"], *registration_scopes(member, batch_id)]})
             bases.append(member["git_baseline"]["head_commit"])
         common = command_runner(["git", "merge-base", "--octopus", *bases])
         if common.returncode or not common.stdout.strip():
@@ -138,7 +165,7 @@ def check_workflow(
         agent_id=agent_id,
         acting_skill=acting_skill,
         task_resolver=lambda *_: task,
-        additional_write_scope=[registration["path"]] if registration else [],
+        additional_write_scope=registration_scopes(registration, record_id) if registration and record_id else [],
         git_baseline=baseline,
         warn_on_missing_baseline=bool(registration) and not registration.get("git_baseline"),
         include_committed=include_committed,
@@ -148,14 +175,14 @@ def check_workflow(
     actual_paths = [item["path"] for item in verification.get("actual_changes", [])]
     if registration and registration.get("git_baseline") is not None:
         diff_checks = []
-        if actual_paths:
+        for batch in path_batches(actual_paths):
             diff_checks.append(
-                command_runner(["git", "diff", "--check", "--", *actual_paths])
+                command_runner(["git", "diff", "--check", "--", *batch])
             )
             if include_staged:
                 diff_checks.append(
                     command_runner(
-                        ["git", "diff", "--cached", "--check", "--", *actual_paths]
+                        ["git", "diff", "--cached", "--check", "--", *batch]
                     )
                 )
     else:

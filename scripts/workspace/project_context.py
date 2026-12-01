@@ -18,8 +18,35 @@ TASK_REGISTRY_INDEX_PATH = TASK_REGISTRY_ROOT / "index.yaml"
 KNOWLEDGE_ROOT = PROJECT_CONTEXT_ROOT / "knowledge"
 KNOWLEDGE_INDEX_PATH = KNOWLEDGE_ROOT / "index.yaml"
 DOC_REGISTRY_PATH = PROJECT_CONTEXT_ROOT / "documentation" / "doc_pair_registry.yaml"
-TASK_LEDGER_ROOT = TASKS_ROOT / "ledger"
-TASK_RECORDS_ROOT = TASKS_ROOT / "records"
+def private_storage_root(root: Path = WORKSPACE_ROOT) -> Path | None:
+    manifest_path = root / "workspace_manifest.yaml"
+    if not manifest_path.is_file():
+        return None
+    manifest = yaml.safe_load(manifest_path.read_text(encoding="utf-8-sig"))
+    if not isinstance(manifest, dict):
+        raise ValueError("Workspace manifest must be a mapping")
+    private = manifest.get("private_storage", {})
+    if not isinstance(private, dict):
+        raise ValueError("private_storage must be a mapping")
+    if not isinstance(private.get("active", False), bool):
+        raise ValueError("private_storage.active must be a boolean")
+    if not private.get("active", False):
+        return None
+    roots = manifest.get("runtime_roots", {})
+    value = roots.get("workspace_private") if isinstance(roots, dict) else None
+    if not isinstance(value, str) or not Path(value).is_absolute():
+        raise ValueError("Active private storage requires an absolute runtime_roots.workspace_private")
+    private_root = Path(value).resolve()
+    if private_root.is_relative_to(root.resolve()):
+        raise ValueError("Private storage must be outside the workspace source tree")
+    return private_root
+
+
+_private_root = private_storage_root()
+PRIVATE_STORAGE_ACTIVE = _private_root is not None
+TASK_RECORDS_ROOT = _private_root / "records" / "tasks" if _private_root else TASKS_ROOT / "records"
+PLAN_RECORDS_ROOT = _private_root / "records" / "plans" if _private_root else TASK_RECORDS_ROOT
+TASK_LEDGER_ROOT = _private_root / "ledgers" / "tasks" if _private_root else TASKS_ROOT / "ledger"
 
 
 def load_yaml(path: Path) -> dict[str, Any]:

@@ -80,9 +80,15 @@ history rewriting, arbitrary remote targets, or bypassing capabilities.
 3. On the reviewed source commit record completed review with `workspace records
    note-merge-review <TASK-ID> --status completed --source-branch dev
    --validation-command "<passed command>"` (repeat commands as needed). Commit
-   only that TASK record as a receipt. Preflight checks source/target hashes and
-   permits exactly one receipt-only successor that appends this note without
-   changing any other field or file. Any other successor or changed target needs
+   only that TASK record as a receipt while records are in source Git. When
+   private storage is active, first commit the current TASK record to the local
+   private repository; the command appends the private note and writes a minimal
+   `PROJECT_CONTEXT/tasks/review_receipts/<TASK-ID>.json` containing hashes and
+   the private baseline commit, not record content. Commit only that receipt to
+   source Git. Preflight verifies the private baseline and requires the current
+   private record to differ only by the appended note. In either mode, preflight
+   checks source/target hashes and permits exactly one receipt-only successor.
+   Any other successor or changed target needs
    fresh validation and review. Historical skips cannot authorize integration.
 4. Run `workspace merge main --head dev --agent <agent> --record-id <TASK-ID>`.
    This is read-only. With clean trees and successful preflight, recheck both
@@ -94,10 +100,13 @@ history rewriting, arbitrary remote targets, or bypassing capabilities.
    Push dev/main, then invoke the registered aggregate publisher with the active
    TASK's `external_write` authority and existing capability/path checks.
 6. Record delivery and finalize the TASK after validation and publication. Commit
-   its final TASK, linked completed PLAN and day-ledger changes as an audit batch.
-   Review that batch against main, validate records/plans and diff, then append a
-   completed review with `--audit-close` and commit its single receipt. Preflight
-   accepts this successfully finalized TASK only for those exact audit paths.
+   its final TASK, linked completed PLAN and day-ledger changes as an audit batch
+   in their owning Git repository. Review that batch, validate records/plans and
+   diff, then append a completed review with `--audit-close` and commit its single
+   source-Git receipt. With private storage, the final TASK must already be committed
+   privately before this note; its source receipt contains only hashes and the
+   private baseline commit. Preflight accepts this successfully finalized TASK only
+   for those exact audit paths.
    Integrate and push this reviewed audit batch without a new TASK or another
    finalization. Audit-only closure does not change published source and does
    not trigger another publication. This is the terminal delivery step.

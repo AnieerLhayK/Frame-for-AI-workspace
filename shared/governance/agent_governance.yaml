@@ -123,11 +123,15 @@ surface_classes:
       - reports/agent-requests/**
   - id: workflow_record
     required_capability: record_write
+    # When private storage is active, agent_governance maps the declared
+    # external TASK, PLAN and ledger locations to these logical scopes.
     path_patterns:
       - PROJECT_CONTEXT/tasks/records/**
       - PROJECT_CONTEXT/tasks/ledger/**
+      - PROJECT_CONTEXT/tasks/review_receipts/**
   - id: runtime_record
     required_capability: record_write
+    # The same logical scopes apply to private character case records.
     path_patterns:
       - packages/character-system/reports/runtime-loop/diagnoses/**
       - packages/character-system/reports/runtime-loop/handoffs/**
@@ -271,6 +275,7 @@ git_branch_governance:
   integration_paths:
     - PROJECT_CONTEXT/tasks/records/**
     - PROJECT_CONTEXT/tasks/ledger/**
+    - PROJECT_CONTEXT/tasks/review_receipts/**
   review_note_kind: merge_review
   review_statuses:
     - completed

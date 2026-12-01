@@ -539,6 +539,8 @@ def dispatch(args: argparse.Namespace) -> int:
                     command.extend(['--worktree-path', args.worktree_path])
                 if args.cleanup_plan:
                     command.extend(['--cleanup-plan', args.cleanup_plan])
+                if args.private_git_tree:
+                    command.append('--private-git-tree')
                 if args.external_client_root:
                     command.extend(['--external-client-root', args.external_client_root])
                 if args.issuer_task_id:

@@ -4,6 +4,9 @@ from scripts.workspace import task_record_store
 import tempfile
 import unittest
 import subprocess
+import shutil
+import json
+import hashlib
 import io
 import os
 import sys
@@ -17,6 +20,184 @@ from scripts.workspace import task_ledger, task_records
 
 
 class TaskRecordsTests(unittest.TestCase):
+    def test_failed_receipt_replace_preserves_existing_receipt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            receipt = Path(directory) / "receipt.json"
+            receipt.write_text("previous receipt", encoding="utf-8")
+            with patch("scripts.workspace.task_records.os.replace", side_effect=OSError("disk failure")):
+                with self.assertRaisesRegex(OSError, "disk failure"):
+                    task_records.write_receipt_atomically(receipt, "replacement")
+            self.assertEqual(receipt.read_text(encoding="utf-8"), "previous receipt")
+            self.assertEqual(list(Path(directory).iterdir()), [receipt])
+
+    def test_private_review_rejects_nested_repository(self):
+        with tempfile.TemporaryDirectory() as directory:
+            private = Path(directory) / "private"
+            nested = private / "records" / "tasks"
+            nested.mkdir(parents=True)
+            subprocess.run(["git", "init"], cwd=nested, capture_output=True, check=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=nested, capture_output=True, check=True)
+            subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=nested, capture_output=True, check=True)
+            record = nested / "TASK-20261129-777.json"
+            record.write_text('{"task_id":"TASK-20261129-777"}', encoding="utf-8")
+            subprocess.run(["git", "add", record.name], cwd=nested, capture_output=True, check=True)
+            subprocess.run(["git", "commit", "-m", "nested"], cwd=nested, capture_output=True, check=True)
+            with patch("scripts.workspace.project_context.private_storage_root", return_value=private):
+                with self.assertRaisesRegex(ValueError, "declared private"):
+                    task_records.private_record_snapshot(record)
+
+    def test_cli_reads_tasks_and_plans_from_manifest_private_root(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "workspace"
+            private = Path(directory) / "private"
+            package = root / "scripts" / "workspace"
+            package.mkdir(parents=True)
+            (root / "scripts" / "__init__.py").write_text("", encoding="utf-8")
+            (package / "__init__.py").write_text("", encoding="utf-8")
+            source = Path(task_records.__file__).parent
+            for name in ("runtime.py", "project_context.py", "task_record_store.py", "task_records.py", "task_plans.py", "task_ledger.py"):
+                shutil.copyfile(source / name, package / name)
+            (root / "workspace_manifest.yaml").write_text(json.dumps({
+                "runtime_roots": {"workspace_private": str(private)},
+                "private_storage": {"active": True},
+            }), encoding="utf-8")
+            task_dir = private / "records" / "tasks" / "2026" / "11" / "29"
+            plan_dir = private / "records" / "plans" / "2026" / "11" / "29"
+            task_dir.mkdir(parents=True)
+            plan_dir.mkdir(parents=True)
+            record = task_records.initial_record("TASK-20261129-777", task_type="demo",
+                       started_at="2026-11-29T00:00:00Z", tokens_estimated=1,
+                       operations=["workspace_write"])
+            (task_dir / "TASK-20261129-777.json").write_text(json.dumps(record), encoding="utf-8")
+            (plan_dir / "PLAN-20261129-777.json").write_text(json.dumps({"plan_id": "PLAN-20261129-777"}), encoding="utf-8")
+            for module, record_id in (("task_records", "TASK-20261129-777"), ("task_plans", "PLAN-20261129-777")):
+                result = subprocess.run([sys.executable, "-m", f"scripts.workspace.{module}", "show", record_id],
+                                        cwd=root, capture_output=True, text=True, encoding="utf-8")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(record_id, result.stdout)
+            source_ledger = root / "PROJECT_CONTEXT" / "tasks" / "ledger"
+            source_ledger.mkdir(parents=True)
+            (source_ledger / "migration_receipt.yaml").write_text(yaml.safe_dump({
+                "schema_version": "1.0", "source_commit": "old", "source_blob": "old",
+                "source_sha256": "old", "source_path": "old", "task_ids": ["TASK-20261129-777"],
+            }), encoding="utf-8")
+            ledger = private / "ledgers" / "tasks" / "2026" / "11"
+            ledger.mkdir(parents=True)
+            (ledger / "29.md").write_text("# Ledger\n\n### TASK-20261129-777 - example\n", encoding="utf-8")
+            result = subprocess.run([sys.executable, "-m", "scripts.workspace.task_ledger", "validate"],
+                                    cwd=root, capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            # Exercise rollback in an isolated workspace using the current private copies.
+            legacy_records = root / "PROJECT_CONTEXT/tasks/records/2026/11/29"
+            legacy_records.mkdir(parents=True)
+            for source_file in (task_dir / "TASK-20261129-777.json", plan_dir / "PLAN-20261129-777.json"):
+                shutil.copyfile(source_file, legacy_records / source_file.name)
+                self.assertEqual(source_file.read_bytes(), (legacy_records / source_file.name).read_bytes())
+            legacy_ledger = source_ledger / "2026/11/29.md"
+            legacy_ledger.parent.mkdir(parents=True)
+            shutil.copyfile(ledger / "29.md", legacy_ledger)
+            self.assertEqual((ledger / "29.md").read_bytes(), legacy_ledger.read_bytes())
+            (root / "workspace_manifest.yaml").write_text(json.dumps({"private_storage": {"active": False}}), encoding="utf-8")
+            for module, arguments in (("task_records", ["show", "TASK-20261129-777"]),
+                                      ("task_plans", ["show", "PLAN-20261129-777"]),
+                                      ("task_ledger", ["validate"])):
+                result = subprocess.run([sys.executable, "-m", f"scripts.workspace.{module}", *arguments],
+                                        cwd=root, capture_output=True, text=True, encoding="utf-8")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            (root / "workspace_manifest.yaml").write_text(json.dumps({
+                "runtime_roots": {"workspace_private": str(private)}, "private_storage": {"active": True},
+            }), encoding="utf-8")
+            subprocess.run(["git", "init"], cwd=root, check=True, capture_output=True)
+            evidence = private / "evidence" / "ledger"
+            evidence.mkdir(parents=True)
+            original = b"independent historical ledger evidence\n"
+            (evidence / "pre-migration.md").write_bytes(original)
+            (source_ledger / "migration_receipt.yaml").write_text(yaml.safe_dump({
+                "schema_version": "1.0", "source_commit": "old", "source_blob": "0" * 40,
+                "source_sha256": hashlib.sha256(original).hexdigest(), "source_path": "old",
+                "task_ids": ["TASK-20261129-777"],
+            }), encoding="utf-8")
+            result = subprocess.run([sys.executable, "-m", "scripts.workspace.task_ledger", "validate"],
+                                    cwd=root, capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            (evidence / "pre-migration.md").write_bytes(b"altered")
+            result = subprocess.run([sys.executable, "-m", "scripts.workspace.task_ledger", "validate"],
+                                    cwd=root, capture_output=True, text=True, encoding="utf-8")
+            self.assertNotEqual(result.returncode, 0)
+            (root / "workspace_manifest.yaml").write_text(json.dumps({
+                "runtime_roots": {"workspace_private": str(private)},
+                "private_storage": {"active": "yes"},
+            }), encoding="utf-8")
+            result = subprocess.run([sys.executable, "-m", "scripts.workspace.task_records", "validate"],
+                                    cwd=root, capture_output=True, text=True, encoding="utf-8")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("active must be a boolean", result.stderr)
+            (root / "workspace_manifest.yaml").write_text(json.dumps({
+                "runtime_roots": {"workspace_private": str(root / "private")},
+                "private_storage": {"active": True},
+            }), encoding="utf-8")
+            result = subprocess.run([sys.executable, "-m", "scripts.workspace.task_records", "validate"],
+                                    cwd=root, capture_output=True, text=True, encoding="utf-8")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("outside", result.stderr)
+
+    def test_cli_reports_missing_record_store(self):
+        from contextlib import redirect_stderr
+
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.object(task_record_store, "RECORD_ROOT", Path(directory) / "missing"), \
+             patch.object(sys, "argv", ["task_records", "validate"]):
+            error = io.StringIO()
+            with redirect_stderr(error):
+                self.assertEqual(task_records.main(), 2)
+            self.assertIn("task record store", error.getvalue().lower())
+            self.assertIn("missing", error.getvalue().lower())
+
+    def test_cli_reports_missing_store_when_authorizing(self):
+        from contextlib import redirect_stderr
+
+        arguments = ["task_records", "require", "TASK-20261129-777", "--operation", "workspace_write"]
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.object(task_record_store, "RECORD_ROOT", Path(directory) / "missing"), \
+             patch.object(sys, "argv", arguments):
+            error = io.StringIO()
+            with redirect_stderr(error):
+                self.assertEqual(task_records.main(), 2)
+            self.assertIn("task record store is missing", error.getvalue().lower())
+
+    def test_cli_does_not_create_missing_record_store(self):
+        from contextlib import redirect_stderr
+
+        arguments = ["task_records", "init", "TASK-20261129-777", "--task-type", "demo",
+                     "--operation", "workspace_write", "--tokens-estimated", "1",
+                     "--started-at", "2026-11-29T00:00:00Z"]
+        with tempfile.TemporaryDirectory() as directory:
+            missing = Path(directory) / "missing"
+            error = io.StringIO()
+            with patch.object(task_record_store, "RECORD_ROOT", missing), \
+                 patch.object(task_records, "capture_git_baseline", return_value=None), \
+                 patch.object(sys, "argv", arguments), redirect_stderr(error):
+                self.assertEqual(task_records.main(), 2)
+            self.assertIn("task record store", error.getvalue().lower())
+            self.assertFalse(missing.exists())
+
+    def test_cli_reports_duplicate_task_in_external_storage(self):
+        from contextlib import redirect_stderr
+
+        arguments = ["task_records", "init", "TASK-20261129-777", "--task-type", "demo",
+                     "--operation", "workspace_write", "--tokens-estimated", "1",
+                     "--started-at", "2026-11-29T00:00:00Z"]
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.object(task_record_store, "RECORD_ROOT", Path(directory)), \
+             patch.object(task_records, "capture_git_baseline", return_value=None), \
+             patch.object(sys, "argv", arguments), redirect_stdout(io.StringIO()):
+            self.assertEqual(task_records.main(), 0)
+            error = io.StringIO()
+            with redirect_stderr(error):
+                self.assertEqual(task_records.main(), 2)
+            self.assertIn("Record already exists:", error.getvalue())
+            self.assertIn("TASK-20261129-777.json", error.getvalue())
+
     def test_governance_approval_requires_evidence_and_codex_owned_task(self):
         from argparse import Namespace
         record = task_records.initial_record("TASK-20261002-001", task_type="demo",
@@ -118,6 +299,7 @@ class TaskRecordsTests(unittest.TestCase):
         ), patch.object(
             task_ledger, "DESTINATION", Path(directory) / "ledger"
         ), patch.object(task_records, "capture_git_baseline", return_value=baseline):
+            (Path(directory) / "records").mkdir()
             record = task_records.start(args)
             final = task_records.finalize(
                 type(
@@ -639,7 +821,7 @@ class TaskRecordsTests(unittest.TestCase):
     def test_merge_review_skip_requires_reason_and_is_structured(self) -> None:
         with tempfile.TemporaryDirectory() as directory, patch.object(
             task_record_store, "RECORD_ROOT", Path(directory)
-        ):
+        ), patch.object(task_records, "PRIVATE_STORAGE_ACTIVE", False):
             record = task_records.initial_record(
                 "TASK-20260716-001", task_type="demo", started_at="2026-07-16T00:00:00Z",
                 tokens_estimated=0, operations=["workspace_write"],

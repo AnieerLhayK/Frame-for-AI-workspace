@@ -172,8 +172,10 @@ EXCLUDED_PATHS = {
     "PROJECT_CONTEXT/tasks/registry/domains/personal-archive.yaml",
     "PROJECT_CONTEXT/tasks/registry/domains/private-character.yaml",
     "PROJECT_CONTEXT/reports/history",
+    "PROJECT_CONTEXT/reports/workspace-private-migration-inventory.md",
     "PROJECT_CONTEXT/tasks/ledger",
     "PROJECT_CONTEXT/tasks/records",
+    "PROJECT_CONTEXT/tasks/review_receipts",
     # These source templates are rendered as root-level public documents.
     "USAGE_GUIDES/QUICK_START/beginner_guide.md",
     "USAGE_GUIDES/QUICK_START/onboarding.md",
@@ -266,6 +268,7 @@ TEMPLATE_FILES: set[str] = {
 SKELETON_DIRS = []
 
 PUBLIC_EXTENSION_LAYERS = ("skills", "external-skills", "packages")
+PRIVATE_TASK_IDS = {"workspace_private_data_migration"}
 
 def _compile_substitutions() -> list[tuple[re.Pattern[str], str]]:
     """Compile substitutions for literal and JSON-escaped Windows paths."""
@@ -293,18 +296,32 @@ def scrub_content(text: str) -> str:
             payload = json.loads(text)
         except json.JSONDecodeError:
             payload = None
-        if isinstance(payload, dict) and isinstance(payload.get("migrations"), list):
-            payload["migrations"] = [item for item in payload["migrations"]
-                                     if not isinstance(item, dict) or item.get("private") is not True]
-            text = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+        if isinstance(payload, dict):
+            changed = False
+            if isinstance(payload.get("migrations"), list):
+                payload["migrations"] = [item for item in payload["migrations"]
+                                         if not isinstance(item, dict) or item.get("private") is not True]
+                changed = True
+            if (isinstance(payload.get("workspace"), dict) and isinstance(payload.get("runtime_roots"), dict)
+                    and isinstance(payload.get("private_storage"), dict)):
+                payload["private_storage"]["active"] = False
+                changed = True
+            if changed:
+                text = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
     # A private task body must not leave an unresolved route in the public index.
     if re.search(r"(?m)^task_files:\s*$", text):
         payload = yaml.safe_load(text)
         if not isinstance(payload, dict) or not isinstance(payload.get("task_files"), dict):
             raise ValueError("Invalid task index during public projection")
         payload["task_files"] = {key: value for key, value in payload["task_files"].items()
-                                 if not isinstance(value, str) or
-                                 not should_exclude("PROJECT_CONTEXT/tasks/registry/" + value)}
+                                 if key not in PRIVATE_TASK_IDS and (not isinstance(value, str) or
+                                 not should_exclude("PROJECT_CONTEXT/tasks/registry/" + value))}
+        text = yaml.safe_dump(payload, allow_unicode=True, sort_keys=False)
+    elif re.search(r"(?m)^tasks:\s*$", text) and any(task in text for task in PRIVATE_TASK_IDS):
+        payload = yaml.safe_load(text)
+        if not isinstance(payload, dict) or not isinstance(payload.get("tasks"), dict):
+            raise ValueError("Invalid task domain during public projection")
+        payload["tasks"] = {key: value for key, value in payload["tasks"].items() if key not in PRIVATE_TASK_IDS}
         text = yaml.safe_dump(payload, allow_unicode=True, sort_keys=False)
     return text
 

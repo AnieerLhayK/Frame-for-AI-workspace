@@ -78,6 +78,32 @@ def review_coverage(record_id: str, note: dict, source: str, target: str) -> dic
     reviewed = note.get("source_commit")
     if not reviewed:
         raise ValueError("review is missing source commit")
+    record_path, private_record = read_record(record_id)
+    from scripts.workspace import task_records
+    if task_records.PRIVATE_STORAGE_ACTIVE and record_path.is_absolute() and not record_path.is_relative_to(ROOT):
+        from scripts.workspace.task_records import private_audit_artifact_hashes, private_record_snapshot, private_review_receipt, private_review_receipt_path
+        relative = private_review_receipt_path(record_id).relative_to(ROOT).as_posix()
+        if source_tip != reviewed:
+            if git("rev-list", "--parents", "-n", "1", source_tip).split() != [source_tip, reviewed]:
+                raise ValueError("review source changed; review and validate again")
+            if git("diff", "--name-only", reviewed, source_tip).splitlines() != [relative]:
+                raise ValueError("changes after review are not a single receipt-only commit")
+        try:
+            receipt = json.loads(git("show", f"{source_tip}:{relative}"))
+        except (RuntimeError, json.JSONDecodeError) as error:
+            raise ValueError("private review receipt is missing or invalid") from error
+        baseline = receipt.get("private_baseline_commit") if isinstance(receipt, dict) else None
+        if not isinstance(baseline, str):
+            raise ValueError("private review receipt is missing its committed baseline")
+        _, previous = private_record_snapshot(record_path, baseline)
+        expected_previous = dict(private_record)
+        expected_previous["notes"] = list(private_record.get("notes", []))
+        if not expected_previous["notes"] or expected_previous["notes"].pop() != note or previous != expected_previous:
+            raise ValueError("private review changed more than its review note")
+        artifacts = private_audit_artifact_hashes(record_path, private_record, baseline) if note.get("audit_close") else {}
+        if receipt != private_review_receipt(record_id, note, private_record, baseline, artifacts):
+            raise ValueError("private review receipt does not match the review")
+        return {"source_commit": source_tip, "target_commit": target_tip, "reviewed_commit": reviewed}
     if source_tip != reviewed:
         if git("rev-list", "--parents", "-n", "1", source_tip).split() != [source_tip, reviewed]:
             raise ValueError("review source changed; review and validate again")
@@ -100,13 +126,19 @@ def audit_paths(record_id: str) -> set[str]:
     if validate_record(record) or record.get("status") != "successful" or record.get("validation", {}).get("status") != "passed":
         raise ValueError("audit closure requires a successfully finalized, validated task")
     day = task_ledger.record_day(record)
-    allowed = {path.relative_to(ROOT).as_posix(),
-               (task_ledger.DESTINATION / f"{day:%Y/%m/%d}.md").relative_to(ROOT).as_posix()}
+    from scripts.workspace import task_records
+    if not task_records.PRIVATE_STORAGE_ACTIVE or path.is_relative_to(ROOT):
+        allowed = {path.relative_to(ROOT).as_posix(),
+                   (task_ledger.DESTINATION / f"{day:%Y/%m/%d}.md").relative_to(ROOT).as_posix()}
+    else:
+        from scripts.workspace.task_records import private_review_receipt_path
+        allowed = {private_review_receipt_path(record_id).relative_to(ROOT).as_posix()}
     if record.get("plan_id"):
         plan_path, plan = task_plans.read_plan(record["plan_id"])
         if plan.get("status") != "completed" or record_id not in plan.get("execution_task_ids", []):
             raise ValueError("audit closure plan is not completed and linked")
-        allowed.add(plan_path.relative_to(ROOT).as_posix())
+        if plan_path.is_relative_to(ROOT):
+            allowed.add(plan_path.relative_to(ROOT).as_posix())
     return allowed
 
 

@@ -27,6 +27,10 @@ file and replace the variables with your local paths.
 3. **`mcp/configs/wps-agent.mcp.json`** — Fix the `python.exe` path for the
    WPS Office automation server.
 
+   These paths apply when private storage is inactive. When
+   `private_storage.active` is true, edit the corresponding files under
+   `runtime_roots.workspace_private/config/mcp/` instead.
+
 4. **`shared/governance/agent_registry.yaml`** — Set `data_root` and `cache_root` for
    each registered agent to match your local environment.
 

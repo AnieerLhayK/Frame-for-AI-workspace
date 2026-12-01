@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+import io
+import sys
+from contextlib import redirect_stderr
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -10,6 +13,24 @@ from scripts.workspace import task_ledger, task_plans, task_records, task_record
 
 
 class TaskPlansTests(unittest.TestCase):
+    def test_validate_reports_missing_plan_store(self) -> None:
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.object(task_plans, "RECORD_ROOT", Path(directory) / "missing"), \
+             patch.object(sys, "argv", ["task_plans", "validate"]):
+            error = io.StringIO()
+            with redirect_stderr(error):
+                self.assertEqual(task_plans.main(), 2)
+            self.assertIn("plan record store is missing", error.getvalue().lower())
+
+    def test_show_reports_missing_plan_store(self) -> None:
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.object(task_plans, "RECORD_ROOT", Path(directory) / "missing"), \
+             patch.object(sys, "argv", ["task_plans", "show", "PLAN-20261129-001"]):
+            error = io.StringIO()
+            with redirect_stderr(error):
+                self.assertEqual(task_plans.main(), 2)
+            self.assertIn("plan record store is missing", error.getvalue().lower())
+
     def setUp(self) -> None:
         self.now = "2026-09-01T00:00:03Z"
         clock = patch.object(task_plans, "timestamp", side_effect=lambda value=None: value or self.now)
@@ -79,6 +100,7 @@ class TaskPlansTests(unittest.TestCase):
         baseline = {"branch": "codex/test", "head_commit": "a" * 40, "captured_at": "2026-09-01T00:00:00Z", "paths": []}
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
+            (root / "records").mkdir()
             with patch.object(task_plans, "RECORD_ROOT", root / "records"), patch.object(task_record_store, "RECORD_ROOT", root / "records"), patch.object(task_ledger, "DESTINATION", root / "ledger"), patch.object(task_records, "capture_git_baseline", return_value=baseline):
                 plan = self._create(root)
                 task_plans.set_plan_status(SimpleNamespace(plan_id=plan["plan_id"], status="ready", updated_at="2026-09-01T00:00:01Z"))

@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from scripts.workspace.project_context import private_storage_root
 
 ROOT = Path.cwd()
 LOOP = Path("packages/character-system/reports/runtime-loop")
@@ -50,12 +51,13 @@ def first_value(data: dict[str, Any], keys: tuple[str, ...]) -> str:
     return ""
 
 
-def parse_packets(root: Path, findings: list[Finding]) -> dict[str, Packet]:
+def parse_packets(root: Path, findings: list[Finding], case_root: Path | None = None) -> dict[str, Packet]:
     packets: dict[str, Packet] = {}
     loop = root / LOOP
     for directory, (kind, id_keys, prefixes) in KINDS.items():
+        packet_root = loop if directory == "generalization_backlog" or case_root is None else case_root
         allowed = (prefixes,) if isinstance(prefixes, str) else prefixes
-        for path in sorted((loop / directory).glob("*.md")):
+        for path in sorted((packet_root / directory).glob("*.md")):
             if path.name.startswith("README"):
                 continue
             match = FENCE.search(path.read_text(encoding="utf-8-sig", errors="replace"))
@@ -215,11 +217,25 @@ def check_links_and_states(packets: dict[str, Packet], ledgers: dict[str, dict[s
 
 def audit(root: Path = ROOT) -> tuple[list[Finding], int]:
     findings: list[Finding] = []
-    packets = parse_packets(root, findings)
+    case_root = None
     ledger_root = root / LOOP / "ledgers"
+    private_ledgers = ledger_root
+    try:
+        private_root = private_storage_root(root)
+        if private_root:
+            case_root = private_root / "records" / "character-system"
+            private_ledgers = private_root / "ledgers" / "character-system"
+            if not case_root.is_dir():
+                raise ValueError(f"character record store is missing: {case_root}")
+            for name in ("diagnoses", "handoffs", "patches", "validations"):
+                if not (case_root / name).is_dir():
+                    raise ValueError(f"character record directory is missing: {case_root / name}")
+    except (OSError, ValueError, yaml.YAMLError) as error:
+        return [Finding("ERROR", str(error))], 0
+    packets = parse_packets(root, findings, case_root)
     ledgers = {
-        "diagnosis": parse_ledger(ledger_root / "diagnosis_ledger.md", "diagnosis_id", findings),
-        "patch": parse_ledger(ledger_root / "patch_ledger.md", "patch_id", findings),
+        "diagnosis": parse_ledger(private_ledgers / "diagnosis_ledger.md", "diagnosis_id", findings),
+        "patch": parse_ledger(private_ledgers / "patch_ledger.md", "patch_id", findings),
         "generalization": parse_ledger(ledger_root / "generalization_ledger.md", "generalization_id", findings),
     }
     check_links_and_states(packets, ledgers, findings)

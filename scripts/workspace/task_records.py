@@ -16,14 +16,15 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from scripts.workspace.project_context import TASK_RECORDS_ROOT
+from scripts.workspace.project_context import PRIVATE_STORAGE_ACTIVE, TASK_RECORDS_ROOT
 from scripts.workspace.runtime import WORKSPACE_ROOT as ROOT
 from scripts.workspace import task_record_store as record_store
 from scripts.workspace.task_record_store import (
-    SCHEMA_PATH, TASK_ID, STATUSES, VALIDATIONS, USABILITY, OPERATIONS,
+    TASK_ID, STATUSES, VALIDATIONS, USABILITY, OPERATIONS,
     MERGE_REVIEW_STATUSES, USAGE_STATUSES, record_path, read_record, write_record,
     create_record, validate_record, active_registration, external_client_root, records,
 )
@@ -311,6 +312,8 @@ def external_agent_id(name: str) -> str:
 
 
 def init(args: argparse.Namespace) -> dict[str, Any]:
+    if not record_store.RECORD_ROOT.is_dir():
+        raise ValueError(f"Task record store is missing: {record_store.RECORD_ROOT}")
     started_at = timestamp(args.started_at)
     git_baseline = capture_git_baseline(captured_at=started_at)
     path = record_path(args.task_id, started_at)
@@ -326,11 +329,17 @@ def init(args: argparse.Namespace) -> dict[str, Any]:
     try:
         create_record(path, record)
     except FileExistsError as error:
-        raise ValueError(f"Record already exists: {path.relative_to(ROOT)}") from error
+        try:
+            display_path = path.relative_to(ROOT)
+        except ValueError:
+            display_path = path
+        raise ValueError(f"Record already exists: {display_path}") from error
     return record
 
 
 def start(args: argparse.Namespace) -> dict[str, Any]:
+    if not record_store.RECORD_ROOT.is_dir():
+        raise ValueError(f"Task record store is missing: {record_store.RECORD_ROOT}")
     started_at = timestamp(args.started_at)
     git_baseline = capture_git_baseline(captured_at=started_at)
     parsed = dt.datetime.fromisoformat(started_at.replace("Z", "+00:00"))
@@ -528,6 +537,14 @@ def finalize(args: argparse.Namespace) -> dict[str, Any]:
 
 def ensure_audit_not_delivered(task_id: str, target: str) -> None:
     path, _ = read_record(task_id)
+    if PRIVATE_STORAGE_ACTIVE and path.is_absolute() and not path.is_relative_to(ROOT):
+        relative = private_review_receipt_path(task_id).relative_to(ROOT).as_posix()
+        delivered = json.loads(git_text(["show", f"{target}:{relative}"]))
+        if delivered.get("task_id") != task_id:
+            raise ValueError("delivered private review receipt has the wrong task id")
+        if delivered.get("audit_close") is True:
+            raise ValueError("audit closure already delivered for this TASK")
+        return
     relative = path.relative_to(ROOT).as_posix()
     delivered = json.loads(git_text(["show", f"{target}:{relative}"]))
     if any(isinstance(note, dict) and note.get("kind") == "merge_review"
@@ -536,8 +553,105 @@ def ensure_audit_not_delivered(task_id: str, target: str) -> None:
         raise ValueError("audit closure already delivered for this TASK")
 
 
+def private_record_snapshot(path: Path, commit: str | None = None) -> tuple[str, dict[str, Any]]:
+    """Read the committed private baseline without exposing its contents in source Git."""
+    def git(*arguments: str) -> str:
+        result = subprocess.run(["git", "-C", str(path.parent), *arguments], capture_output=True,
+                                text=True, encoding="utf-8", errors="replace", check=False)
+        if result.returncode:
+            raise ValueError("a committed private task baseline is required")
+        return result.stdout.strip()
+
+    repository = Path(git("rev-parse", "--show-toplevel")).resolve()
+    from scripts.workspace.project_context import private_storage_root
+    declared = private_storage_root(ROOT)
+    if declared is None or repository != declared.resolve():
+        raise ValueError("task baseline must belong to the declared private repository")
+    try:
+        relative = path.resolve().relative_to(repository).as_posix()
+        baseline = commit or git("rev-parse", "HEAD")
+        if not re.fullmatch(r"[0-9a-f]{40,64}", baseline):
+            raise ValueError("invalid private baseline commit")
+        git("merge-base", "--is-ancestor", baseline, "HEAD")
+        value = json.loads(git("show", f"{baseline}:{relative}"))
+        if not isinstance(value, dict):
+            raise ValueError("invalid private baseline record")
+        return baseline, value
+    except (OSError, ValueError, json.JSONDecodeError) as error:
+        raise ValueError("a committed private task baseline is required") from error
+
+
+def private_audit_artifact_hashes(path: Path, record: dict[str, Any], baseline: str) -> dict[str, str]:
+    """Require private audit artifacts to match the reviewed private commit."""
+    from scripts.workspace import task_ledger, task_plans
+    repository_result = subprocess.run(["git", "-C", str(path.parent), "rev-parse", "--show-toplevel"],
+                                       capture_output=True, text=True, encoding="utf-8", check=False)
+    if repository_result.returncode:
+        raise ValueError("a committed private audit baseline is required")
+    repository = Path(repository_result.stdout.strip()).resolve()
+    from scripts.workspace.project_context import private_storage_root
+    declared = private_storage_root(ROOT)
+    if declared is None or repository != declared.resolve():
+        raise ValueError("audit baseline must belong to the declared private repository")
+    day = task_ledger.record_day(record)
+    artifacts = {"ledger": task_ledger.DESTINATION / f"{day:%Y/%m/%d}.md"}
+    if record.get("plan_id"):
+        artifacts["plan"], _ = task_plans.read_plan(record["plan_id"])
+    result = {}
+    for label, artifact in artifacts.items():
+        try:
+            relative = artifact.resolve().relative_to(repository).as_posix()
+            current = artifact.read_bytes()
+        except (OSError, ValueError) as error:
+            raise ValueError(f"private audit {label} is missing or outside the repository") from error
+        committed = subprocess.run(["git", "-C", str(repository), "rev-parse", f"{baseline}:{relative}"],
+                                   capture_output=True, check=False)
+        current_blob = subprocess.run(["git", "-C", str(repository), "hash-object", f"--path={relative}", "--stdin"],
+                                      input=current, capture_output=True, check=False)
+        if committed.returncode or current_blob.returncode or committed.stdout.strip() != current_blob.stdout.strip():
+            raise ValueError(f"private audit {label} does not match the committed baseline")
+        result[label] = hashlib.sha256(current).hexdigest()
+    return result
+
+
+def private_review_receipt(task_id: str, note: dict[str, Any], record: dict[str, Any], baseline: str,
+                           artifacts: dict[str, str] | None = None) -> dict[str, Any]:
+    """Bind public Git evidence to a private review without publishing its contents."""
+    encoded = json.dumps(note, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    record_encoded = json.dumps(record, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return {"schema_version": "1.0", "task_id": task_id,
+            "review_sha256": hashlib.sha256(encoded).hexdigest(),
+            "record_sha256": hashlib.sha256(record_encoded).hexdigest(),
+            "private_baseline_commit": baseline,
+            "audit_artifact_sha256": artifacts or {},
+            "audit_close": bool(note.get("audit_close"))}
+
+
+def private_review_receipt_path(task_id: str) -> Path:
+    if not TASK_ID.fullmatch(task_id):
+        raise ValueError("invalid task id for review receipt")
+    return ROOT / "PROJECT_CONTEXT" / "tasks" / "review_receipts" / f"{task_id}.json"
+
+
+def write_receipt_atomically(path: Path, content: str) -> None:
+    """Preserve an existing receipt if writing its replacement fails."""
+    name = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                         prefix=".receipt-", suffix=".tmp", delete=False) as stream:
+            name = stream.name
+            stream.write(content)
+        os.replace(name, path)
+    finally:
+        if name is not None:
+            Path(name).unlink(missing_ok=True)
+
+
 def add_merge_review_note(args: argparse.Namespace) -> dict[str, Any]:
     path, record = read_record(args.task_id)
+    original_record = json.loads(json.dumps(record, ensure_ascii=False))
+    private_baseline = None
+    private_artifacts = {}
     audit_close = getattr(args, "audit_close", False)
     if audit_close:
         if record.get("status") != "successful" or record.get("validation", {}).get("status") != "passed":
@@ -545,6 +659,12 @@ def add_merge_review_note(args: argparse.Namespace) -> dict[str, Any]:
         ensure_audit_not_delivered(args.task_id, args.target_branch)
     elif record.get("status") != "in_progress":
         raise ValueError("merge review notes require an active task record")
+    if PRIVATE_STORAGE_ACTIVE and path.is_absolute() and not path.is_relative_to(ROOT):
+        private_baseline, committed = private_record_snapshot(path)
+        if committed != record:
+            raise ValueError("a committed private task baseline matching the current record is required")
+        if audit_close:
+            private_artifacts = private_audit_artifact_hashes(path, record, private_baseline)
     if args.status == "skipped_user_approved" and not args.reason:
         raise ValueError("--reason is required when review is skipped")
     note = {
@@ -588,6 +708,16 @@ def add_merge_review_note(args: argparse.Namespace) -> dict[str, Any]:
     if errors:
         raise ValueError("; ".join(errors))
     write_record(path, record)
+    if PRIVATE_STORAGE_ACTIVE and path.is_absolute() and not path.is_relative_to(ROOT):
+        try:
+            receipt_path = private_review_receipt_path(args.task_id)
+            receipt_path.parent.mkdir(parents=True, exist_ok=True)
+            write_receipt_atomically(receipt_path, json.dumps(private_review_receipt(args.task_id, note, record, private_baseline, private_artifacts), indent=2) + "\n")
+        except OSError:
+            current = json.loads(path.read_text(encoding="utf-8"))
+            if current == record:
+                write_record(path, original_record)
+            raise
     return record
 
 

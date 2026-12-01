@@ -264,6 +264,13 @@ its supplied session is recorded as an attestation because external-start
 does not record a session. External-origin records cannot issue leases for
 external writes: use a separately registered Codex-owned workspace TASK with
 `external_write` for that purpose.
+For the owner-approved Workspace private-data migration, the dedicated
+`workspace_private_data_migration` TASK may request `--private-git-tree` for
+`environment_write` to the manifest-declared private repository's `.git`
+directory. This is limited to Codex, the exact metadata tree, an active matching
+TASK/session and at most one hour. It does not authorize worktree data, remotes,
+other repositories or history rewriting; those remain separately scoped. The
+lease rejects traversal and paths resolving outside the metadata tree.
 For a user-approved `disk-scan-reporter` cleanup batch, Codex may automatically
 start a `cleanup_migration` TASK and issue an `environment_write` lease for
 only the exact approved targets, valid for at most one hour. Bind each target

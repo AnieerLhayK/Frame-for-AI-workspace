@@ -1,8 +1,8 @@
-# Canonical task definitions for the PROJECT_CONTEXT task domain.
 tasks:
   ruff_cache_relocation:
     use_when:
-    - Relocating Ruff cache to the owner-approved external cache root and configuring the current user's RUFF_CACHE_DIR.
+    - Relocating Ruff cache to the owner-approved external cache root and configuring
+      the current user's RUFF_CACHE_DIR.
     use_when_zh:
     - 将 Ruff 缓存迁移至用户批准的外部缓存根并配置当前用户的 RUFF_CACHE_DIR。
     required:
@@ -14,7 +14,9 @@ tasks:
     - unrelated caches, source files and environment variables
     tool_profile: cleanup_migration
     ledger: true
-    budget: {required_warn_tokens: 10000, expanded_warn_tokens: 14000}
+    budget:
+      required_warn_tokens: 10000
+      expanded_warn_tokens: 14000
     write_scope:
     - .ruff_cache/
     - pyproject.toml
@@ -29,7 +31,8 @@ tasks:
     - git diff --check
   cleanup_policy_diagnosis:
     use_when:
-    - Diagnosing tool-policy rejection through the current exec entrypoint using only newly created ordinary synthetic staging files.
+    - Diagnosing tool-policy rejection through the current exec entrypoint using only
+      newly created ordinary synthetic staging files.
     use_when_zh:
     - 仅用新建的普通合成 staging 文件，经当前执行入口诊断工具策略拦截。
     required:
@@ -38,7 +41,8 @@ tasks:
     - shared/governance/agent_governance_policy.md
     - shared/governance/git_integration_policy.md
     context_views:
-      workspace_manifest.yaml: [runtime_roots]
+      workspace_manifest.yaml:
+      - runtime_roots
     optional:
     - current-chat rejection receipts and their exact-time host log windows
     ignore:
@@ -53,12 +57,16 @@ tasks:
     - <cleanup-lease>
     validation:
     - git diff --check
-    - verify tool outcome, target absence and retained synthetic file hash after each permitted deletion
-    - stop deletion attempts on rejection; record exact residue and rule evidence or explicitly state that the rule is unknown
+    - verify tool outcome, target absence and retained synthetic file hash after each
+      permitted deletion
+    - stop deletion attempts on rejection; record exact residue and rule evidence
+      or explicitly state that the rule is unknown
   workspace_runtime_hygiene:
     use_when:
-    - Implementing the user-approved bounded MCP/runtime log and installation migration, with exact cleanup targets.
-    - Repairing Python-version or platform compatibility of the managed MCP installer without changing installed dependency versions.
+    - Implementing the user-approved bounded MCP/runtime log and installation migration,
+      with exact cleanup targets.
+    - Repairing Python-version or platform compatibility of the managed MCP installer
+      without changing installed dependency versions.
     use_when_zh:
     - 实施用户批准的 MCP 安装与有界日志迁移，仅清理已核实的精确目标。
     - 修复受管 MCP 安装器的 Python 版本或平台兼容性，不改变已安装依赖版本。
@@ -120,7 +128,9 @@ tasks:
     - ${DATA_ROOT}/hermes/config.yaml
     - ${DATA_ROOT}/workspace-governance/leases/LEASE-20261023-MCP-RUNTIME.yaml
     validation:
-    - python -m unittest scripts.tests.workspace.test_runtime_logging scripts.tests.workspace.test_mcp_runtime scripts.tests.workspace.test_resolve_task_context scripts.tests.reporting.test_report_routing_quality scripts.tests.publishing.test_publish_projection
+    - python -m unittest scripts.tests.workspace.test_runtime_logging scripts.tests.workspace.test_mcp_runtime
+      scripts.tests.workspace.test_resolve_task_context scripts.tests.reporting.test_report_routing_quality
+      scripts.tests.publishing.test_publish_projection
     - python -m scripts.validation.validate_manifest
     - python -m scripts.validation.check_doc_pairs --validate-coverage
     - workspace records validate
@@ -128,7 +138,8 @@ tasks:
     - git diff --check
   workspace_lint_cache_cleanup:
     use_when:
-    - Removing only the explicitly user-approved workspace-local .ruff_cache after identity and link checks.
+    - Removing only the explicitly user-approved workspace-local .ruff_cache after
+      identity and link checks.
     use_when_zh:
     - 核验路径归属和链接后，仅移除用户明确批准的工作区本地 .ruff_cache。
     required:
@@ -137,10 +148,13 @@ tasks:
     optional: []
     ignore:
     - other caches, source files, sessions and tool data
-    - Reasonix and DeepSeek cleanup targets; their approvals and host denials remain separate
+    - Reasonix and DeepSeek cleanup targets; their approvals and host denials remain
+      separate
     tool_profile: cleanup_migration
     ledger: true
-    budget: {required_warn_tokens: 8000, expanded_warn_tokens: 12000}
+    budget:
+      required_warn_tokens: 8000
+      expanded_warn_tokens: 12000
     write_scope:
     - .ruff_cache/
     - PROJECT_CONTEXT/tasks/records/**
@@ -152,7 +166,8 @@ tasks:
     - git diff --check
   reasonix_retirement:
     use_when:
-    - Executing the user-approved Reasonix retirement and exact-path cleanup; not reinstalling or repairing it.
+    - Executing the user-approved Reasonix retirement and exact-path cleanup; not
+      reinstalling or repairing it.
     use_when_zh:
     - 执行用户批准的 Reasonix 退役及精确路径清理，不用于重新安装或修复。
     required:
@@ -168,7 +183,9 @@ tasks:
     - unrelated installations and shared MCP resources
     tool_profile: cleanup_migration
     ledger: true
-    budget: {required_warn_tokens: 16000, expanded_warn_tokens: 20000}
+    budget:
+      required_warn_tokens: 16000
+      expanded_warn_tokens: 20000
     write_scope:
     - PROJECT_CONTEXT/tasks/records/**
     - PROJECT_CONTEXT/tasks/ledger/**
@@ -217,11 +234,13 @@ tasks:
     - python -m scripts.validation.check_doc_pairs --validate-coverage
     - workspace records validate
     - workspace plans validate
-    - Verify npm package, command shims, registration and approved cleanup targets are absent; never launch Reasonix.
+    - Verify npm package, command shims, registration and approved cleanup targets
+      are absent; never launch Reasonix.
     - git diff --check
   reasonix_hermes_ci_repair:
     use_when:
-    - Resolving completed Reasonix/Hermes repair records for historical audits; use current routes for new maintenance.
+    - Resolving completed Reasonix/Hermes repair records for historical audits; use
+      current routes for new maintenance.
     use_when_zh:
     - 为历史审计解析已完成的 Reasonix/Hermes 修复记录；新维护使用当前任务路由。
     required:
@@ -236,7 +255,9 @@ tasks:
     - unrelated installations and project trees
     tool_profile: cleanup_migration
     ledger: true
-    budget: {required_warn_tokens: 14000, expanded_warn_tokens: 20000}
+    budget:
+      required_warn_tokens: 14000
+      expanded_warn_tokens: 20000
     write_scope:
     - PROJECT_CONTEXT/tasks/records/**
     - PROJECT_CONTEXT/tasks/ledger/**
@@ -254,20 +275,20 @@ tasks:
     - skills/content/mardocx/tests/**
     - scripts/tests/workspace/test_standalone_skill_contracts.py
     - scripts/tests/publishing/test_publish_skill_collection.py
-    - '<hermes-install-path>/'
-    - '<hermes-data-path>/config.yaml'
-    - '<hermes-data-path>/.env'
-    - '<hermes-data-path>/auth.json'
-    - '<hermes-data-path>/state.db'
-    - '<hermes-data-path>/state.db-wal'
-    - '<hermes-data-path>/state.db-shm'
-    - '<hermes-data-path>/logs/'
-    - '<hermes-data-path>/cache/'
-    - '<hermes-data-path>/gateway_state.json'
-    - '<hermes-data-path>/uv-cache/'
-    - '<upgrade-backup-path>/'
-    - '<upgrade-staging-path>/'
-    - '<upgrade-lease-path>'
+    - <hermes-install-path>/
+    - <hermes-data-path>/config.yaml
+    - <hermes-data-path>/.env
+    - <hermes-data-path>/auth.json
+    - <hermes-data-path>/state.db
+    - <hermes-data-path>/state.db-wal
+    - <hermes-data-path>/state.db-shm
+    - <hermes-data-path>/logs/
+    - <hermes-data-path>/cache/
+    - <hermes-data-path>/gateway_state.json
+    - <hermes-data-path>/uv-cache/
+    - <upgrade-backup-path>/
+    - <upgrade-staging-path>/
+    - <upgrade-lease-path>
     validation:
     - python -m scripts.reporting.ci_run
     - python -m scripts.validation.validate_manifest
@@ -278,7 +299,8 @@ tasks:
     - git diff --check
   registered_ai_tool_update:
     use_when:
-    - Updating explicitly authorized registered AI-tool installations in place and verifying storage boundaries.
+    - Updating explicitly authorized registered AI-tool installations in place and
+      verifying storage boundaries.
     use_when_zh:
     - 原位更新用户明确授权的已登记 AI 工具并验证存储边界
     required:
@@ -292,32 +314,34 @@ tasks:
     - unrelated installed packages and project trees
     tool_profile: cleanup_migration
     ledger: true
-    budget: {required_warn_tokens: 8000, expanded_warn_tokens: 12000}
+    budget:
+      required_warn_tokens: 8000
+      expanded_warn_tokens: 12000
     write_scope:
     - PROJECT_CONTEXT/tasks/records/**
     - PROJECT_CONTEXT/tasks/ledger/**
     - reports/ai-tool-updates/**
-    - '<npm-prefix-path>/node_modules/@openai/codex/'
-    - '<npm-prefix-path>/node_modules/@openai/.codex-*/**'
-    - '<npm-prefix-path>/node_modules/@anthropic-ai/claude-code/'
-    - '<npm-prefix-path>/node_modules/@anthropic-ai/.claude-code-*/**'
-    - '<npm-prefix-path>/node_modules/opencode-ai/'
-    - '<npm-prefix-path>/node_modules/.opencode-ai-*/**'
-    - '<npm-prefix-path>/node_modules/.package-lock.json'
-    - '<npm-prefix-path>/codex'
-    - '<npm-prefix-path>/codex.cmd'
-    - '<npm-prefix-path>/codex.ps1'
-    - '<npm-prefix-path>/claude'
-    - '<npm-prefix-path>/claude.cmd'
-    - '<npm-prefix-path>/claude.ps1'
-    - '<npm-prefix-path>/opencode'
-    - '<npm-prefix-path>/opencode.cmd'
-    - '<npm-prefix-path>/opencode.ps1'
-    - '<npm-cache-path>/'
-    - '<harness-runtime-path>/'
-    - '<harness-cache-path>/'
-    - '<upgrade-staging-path>/'
-    - '<upgrade-lease-path>'
+    - <npm-prefix-path>/node_modules/@openai/codex/
+    - <npm-prefix-path>/node_modules/@openai/.codex-*/**
+    - <npm-prefix-path>/node_modules/@anthropic-ai/claude-code/
+    - <npm-prefix-path>/node_modules/@anthropic-ai/.claude-code-*/**
+    - <npm-prefix-path>/node_modules/opencode-ai/
+    - <npm-prefix-path>/node_modules/.opencode-ai-*/**
+    - <npm-prefix-path>/node_modules/.package-lock.json
+    - <npm-prefix-path>/codex
+    - <npm-prefix-path>/codex.cmd
+    - <npm-prefix-path>/codex.ps1
+    - <npm-prefix-path>/claude
+    - <npm-prefix-path>/claude.cmd
+    - <npm-prefix-path>/claude.ps1
+    - <npm-prefix-path>/opencode
+    - <npm-prefix-path>/opencode.cmd
+    - <npm-prefix-path>/opencode.ps1
+    - <npm-cache-path>/
+    - <harness-runtime-path>/
+    - <harness-cache-path>/
+    - <upgrade-staging-path>/
+    - <upgrade-lease-path>
     validation:
     - Verify recorded package versions and CLI resolution without model requests.
     - Verify preserved storage links, configuration paths and updater rollback evidence.
@@ -325,7 +349,8 @@ tasks:
     - git diff --check
   deepseek_desktop_transition:
     use_when:
-    - Installing the user-approved official DeepSeek Desktop and retiring only the named legacy Web installation and data.
+    - Installing the user-approved official DeepSeek Desktop and retiring only the
+      named legacy Web installation and data.
     use_when_zh:
     - 安装用户确认的官方 DeepSeek 桌面端，退役指定的旧 Web 安装、入口和数据。
     required:
@@ -344,7 +369,9 @@ tasks:
     - unrelated tools, caches and source worktrees
     tool_profile: cleanup_migration
     ledger: true
-    budget: {required_warn_tokens: 18000, expanded_warn_tokens: 24000}
+    budget:
+      required_warn_tokens: 18000
+      expanded_warn_tokens: 24000
     write_scope:
     - PROJECT_CONTEXT/tasks/records/**
     - PROJECT_CONTEXT/tasks/ledger/**
@@ -376,7 +403,8 @@ tasks:
     - ${USER_HOME}/.dsh/
     - ${USER_HOME}/Desktop/DeepSeek Harness.lnk
     - ${USER_HOME}/AppData/Roaming/@deepseek-ai/dsh-desktop/**
-    - ${USER_HOME}/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/DeepSeek Harness/**
+    - ${USER_HOME}/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/DeepSeek
+      Harness/**
     - ${DATA_ROOT}/codex/cache/staging/deepseek-desktop-transition-20261009/**
     - ${DATA_ROOT}/workspace-governance/leases/LEASE-20261009-DEEPSEEK-DESKTOP.yaml
     validation:
@@ -384,8 +412,10 @@ tasks:
     - python -m scripts.validation.check_doc_pairs --validate-coverage
     - python -m scripts.workspace.workspace_cli agent validate deepseek-harness
     - python -m unittest scripts.tests.platform.test_deepseek_desktop_transition
-    - Verify official installer identity, native Desktop launch and fresh managed home without model requests.
-    - Verify approved legacy data targets and browser launch chain are absent; preserve all source worktrees.
+    - Verify official installer identity, native Desktop launch and fresh managed
+      home without model requests.
+    - Verify approved legacy data targets and browser launch chain are absent; preserve
+      all source worktrees.
     - git diff --check
   doubao_desktop_storage:
     use_when:
@@ -403,31 +433,47 @@ tasks:
     - Doubao CLI, the application installation, and LinkRouter
     tool_profile: cleanup_migration
     ledger: true
-    budget: {required_warn_tokens: 12000, expanded_warn_tokens: 16000}
+    budget:
+      required_warn_tokens: 12000
+      expanded_warn_tokens: 16000
     write_scope:
     - PROJECT_CONTEXT/tasks/records/**
     - PROJECT_CONTEXT/tasks/ledger/**
     - shared/governance/agent_registry.yaml
-    # Bracket matches keep these individual directory entries exact.
-    - '${USER_HOME}/AppData/Local/Doubao/User Dat[a]'
-    - '${USER_HOME}/AppData/Local/Doubao/User Data.workspace-rollback-2026111[8]'
-    - '${USER_HOME}/AppData/Roaming/Douba[o]'
-    - '${USER_HOME}/AppData/Roaming/Doubao.workspace-rollback-2026111[8]'
-    - '${DATA_ROOT}/douba[o]'
-    - '${DATA_ROOT}/doubao/deskto[p]'
-    - '${DATA_ROOT}/doubao/desktop/User Dat[a]'
-    - '${DATA_ROOT}/doubao/desktop/Roamin[g]'
+    - ${USER_HOME}/AppData/Local/Doubao/User Dat[a]
+    - ${USER_HOME}/AppData/Local/Doubao/User Data.workspace-rollback-2026111[8]
+    - ${USER_HOME}/AppData/Roaming/Douba[o]
+    - ${USER_HOME}/AppData/Roaming/Doubao.workspace-rollback-2026111[8]
+    - ${DATA_ROOT}/douba[o]
+    - ${DATA_ROOT}/doubao/deskto[p]
+    - ${DATA_ROOT}/doubao/desktop/User Dat[a]
+    - ${DATA_ROOT}/doubao/desktop/Roamin[g]
     - ${DATA_ROOT}/doubao/desktop/User Data/**
     - ${DATA_ROOT}/doubao/desktop/Roaming/**
     - ${DATA_ROOT}/codex/cache/staging/doubao-desktop-storage-20261118
     - ${DATA_ROOT}/out/workspace/external-reports/2026-11/doubao-desktop-storage
     validation:
     - workspace agent validate doubao
-    - Verify both exact junction targets, application restart, target writes, and rollback-copy integrity.
+    - Verify both exact junction targets, application restart, target writes, and
+      rollback-copy integrity.
     - git diff --check
   cleanup_migration:
     context_views:
-      workspace_manifest.yaml: [workspace, platform_roots, session_stores, output_roots, runtime_roots, external_roots, shared, packages, plugin_skills, projections, protocols, portability, discovery, failure_policy]
+      workspace_manifest.yaml:
+      - workspace
+      - platform_roots
+      - session_stores
+      - output_roots
+      - runtime_roots
+      - external_roots
+      - shared
+      - packages
+      - plugin_skills
+      - projections
+      - protocols
+      - portability
+      - discovery
+      - failure_policy
     use_when:
     - Deleting legacy directories, moving tool binaries, migrating data, or changing
       local deployment paths.
@@ -442,7 +488,8 @@ tasks:
     - shared/workspace/workspace_path_policy.md
     - git status --short --untracked-files=all
     - explicit user approval for every destructive path
-    - when moving skills, resolve the affected skill through the manifest loader and its owner catalog
+    - when moving skills, resolve the affected skill through the manifest loader and
+      its owner catalog
     optional:
     - selected migration planner, validator, or continuity route
     ignore:
@@ -456,39 +503,40 @@ tasks:
       expanded_warn_tokens: 17000
       hard_max_tokens: 17000
     write_scope:
-      - AGENTS.md
-      - CLAUDE.md
-      - .claude/settings.json
-      - .claude/model-routing-advice.json
-      - .claude/model-routing-advice.local.json
-      - .claude/hooks/model_routing_guard.ps1
-      - ARCHITECTURE.md
-      - README.md
-      - README.zh-CN.md
-      - USAGE_GUIDES/QUICK_START/beginner_guide.md
-      - USAGE_GUIDES/QUICK_START/onboarding.md
-      - USAGE_GUIDES/QUICK_START/path_mapping_reference.md
-      - workspace_manifest.yaml
-      - PROJECT_CONTEXT/
-      - reports/
-      - scripts/
-      - shared/
-      - USAGE_GUIDES/
-      - WORKSPACE_ENGINEERING/
-      - packages/character-system/
-      - external-skills/README.md
-      - external-skills/README.zh-CN.md
-      - skills/far-repo-governor/SKILL.md
-      - packages/character-system/shared/versioning_policy.md
+    - AGENTS.md
+    - CLAUDE.md
+    - .claude/settings.json
+    - .claude/model-routing-advice.json
+    - .claude/model-routing-advice.local.json
+    - .claude/hooks/model_routing_guard.ps1
+    - ARCHITECTURE.md
+    - README.md
+    - README.zh-CN.md
+    - USAGE_GUIDES/QUICK_START/beginner_guide.md
+    - USAGE_GUIDES/QUICK_START/onboarding.md
+    - USAGE_GUIDES/QUICK_START/path_mapping_reference.md
+    - workspace_manifest.yaml
+    - PROJECT_CONTEXT/
+    - reports/
+    - scripts/
+    - shared/
+    - USAGE_GUIDES/
+    - WORKSPACE_ENGINEERING/
+    - packages/character-system/
+    - external-skills/README.md
+    - external-skills/README.zh-CN.md
+    - skills/far-repo-governor/SKILL.md
+    - packages/character-system/shared/versioning_policy.md
     validation:
     - python -m scripts.validation.validate_manifest when manifest changes
-    - powershell -ExecutionPolicy Bypass -File scripts/validation/check_links.ps1 when projections
-      change
-    - python -m scripts.workspace.workspace_cli sessions audit when source paths used by agents
-      move
+    - powershell -ExecutionPolicy Bypass -File scripts/validation/check_links.ps1
+      when projections change
+    - python -m scripts.workspace.workspace_cli sessions audit when source paths used
+      by agents move
   disk_scan_report_retention:
     use_when:
-    - Writing disk-scan reports and applying the approved 30-day retention rule to generated reports only.
+    - Writing disk-scan reports and applying the approved 30-day retention rule to
+      generated reports only.
     use_when_zh:
     - 写入磁盘扫描报告，并仅对生成的报告执行已批准的 30 天保留规则。
     required:
@@ -513,13 +561,15 @@ tasks:
     - <report-retention-lease>
     validation:
     - validate the TASK and lease before report writes and each deletion
-    - delete only direct regular files matching disk_report_YYYY-MM-DD_HHMMSS.md or .json older than 30 days
+    - delete only direct regular files matching disk_report_YYYY-MM-DD_HHMMSS.md or
+      .json older than 30 days
     - verify deleted targets are absent and report the exact paths
     - workspace records validate
     - git diff --check
   cleanup_migration_audit:
     use_when:
-    - Auditing explicitly named cleanup or migration targets and producing a reversible plan without moving or deleting anything.
+    - Auditing explicitly named cleanup or migration targets and producing a reversible
+      plan without moving or deleting anything.
     use_when_zh:
     - 只读审计明确命名的清理或迁移目标并生成可逆计划，不移动或删除任何内容
     required:
