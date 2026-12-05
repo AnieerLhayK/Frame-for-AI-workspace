@@ -80,6 +80,7 @@ tasks:
       required_warn_tokens: 18000
       expanded_warn_tokens: 24000
     write_scope:
+    - .github/workflows/ci.yml
     - PROJECT_CONTEXT/tasks/registry/index.yaml
     - PROJECT_CONTEXT/tasks/ledger/README.md
     - PROJECT_CONTEXT/tasks/ledger/2026/07/16.md
@@ -129,7 +130,7 @@ tasks:
     - workspace skill list --platform <platform> --format json
   platform_exposure:
     context_views:
-      workspace_manifest.yaml: [workspace, platform_roots, shared, packages, skills, plugin_skills, projections, discovery, failure_policy]
+      workspace_manifest.yaml: [workspace, platform_roots, shared, packages, projections, discovery, failure_policy]
     use_when:
     - Changing an explicitly named Codex, Claude Code, OpenCode, or Hermes loading surface, projection root, junction, or CLI path.
     use_when_zh:
@@ -139,6 +140,7 @@ tasks:
     - PROJECT_CONTEXT/tasks/registry/index.yaml
     - PROJECT_CONTEXT/governance/context_budget.md
     - actual platform debug output
+    - actual workspace skill list --platform <platform> --format json output for the target skill
     optional:
     - PROJECT_CONTEXT/continuity/current_status.md
     - ARCHITECTURE.md

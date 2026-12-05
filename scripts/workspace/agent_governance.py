@@ -1300,6 +1300,55 @@ def lease_allows(
     return True, validation
 
 
+def issue_delivery_audit_lease(policy: dict, *, record_id: str, session_id: str,
+                               agent: str, approval: str, hours: float,
+                               now: datetime | None = None) -> tuple[Path, dict]:
+    """Issue a lease usable only by the bounded private task snapshot command."""
+    from scripts.workspace.project_context import private_storage_root
+
+    private = private_storage_root()
+    path, record = read_record(record_id)
+    owner = record.get("owner") or {}
+    actor = effective_registration(policy, load_registry(), load_manifest(), agent)
+    if (private is None or agent != "codex" or not approval.strip() or not 0 < hours <= 1
+            or task_record_store.validate_record(record) or record.get("task_id") != record_id
+            or record.get("status") != "in_progress" or owner.get("agent") != agent
+            or owner.get("session_id") != session_id
+            or not {"workspace_write", "external_write"}.issubset(set((record.get("registration") or {}).get("operations", [])))
+            or not actor.get("registered") or actor.get("registration_status") != "active" or actor.get("degraded")):
+        raise ValueError("delivery audit lease requires the active owner and explicit approval")
+    require_task_actor(record_id, agent, "workspace_write")
+    require_task_actor(record_id, agent, "external_write")
+    from scripts.workspace.plan_change_surface import resolve_task
+    task = resolve_task(record["task_type"], owner.get("bindings", []))
+    if task.get("status") not in {"PASS", "WARN", "WARNING"} or task.get("errors"):
+        raise ValueError("delivery audit requires a fully resolved registered task")
+    private = private.resolve()
+    git_root = private / ".git"
+    if (private.is_relative_to(WORKSPACE_ROOT.resolve()) or git_root.resolve() != git_root
+            or not git_root.is_dir() or path.resolve() != path.absolute()
+            or not path.resolve().is_relative_to(private / "records" / "tasks")):
+        raise ValueError("delivery audit requires the declared private repository and task record")
+    clock = now or datetime.now().astimezone()
+    name = f"lease-{uuid4().hex}"
+    lease = {"schema_version": 1, "lease_id": name, "agent": agent, "issued_by": "codex",
+             "approval": {"approver": "user", "approved_at": clock.isoformat(), "evidence": approval},
+             "purpose": "Commit this task's private delivery audit", "task_id": record_id, "session_id": session_id,
+             "capabilities": ["environment_write"], "private_git_tree": True, "terminal_audit_only": True,
+             "delivery_audit_only": True,
+             "path_scopes": [str(git_root), normalize_relative(str(git_root)).rstrip("/") + "/**"],
+             "starts_at": clock.isoformat(), "expires_at": (clock + timedelta(hours=hours)).isoformat(),
+             "status": "active", "isolation": {"mode": "exact_paths"}}
+    if not validate_lease(policy, lease, now=clock)["active"]:
+        raise ValueError("invalid delivery audit lease")
+    store = Path(policy["lease_policy"]["external_store"]).resolve()
+    destination = store / f"{name}.json"
+    with destination.open("x", encoding="utf-8", newline="\n") as stream:
+        json.dump(lease, stream, ensure_ascii=False, indent=2)
+        stream.write("\n")
+    return destination, lease
+
+
 def reissue_terminal_private_audit_lease(policy: dict, *, lease_path: Path, record_id: str,
                                          session_id: str, agent: str, approval: str,
                                          hours: float, now: datetime | None = None) -> tuple[Path, dict]:
@@ -1315,8 +1364,12 @@ def reissue_terminal_private_audit_lease(policy: dict, *, lease_path: Path, reco
     private = private_storage_root()
     path, record = read_record(record_id)
     owner = record.get("owner") or {}
+    delivery = old.get("delivery_audit_only") is True
     if (private is None or task_record_store.validate_record(record)
-            or record.get("task_id") != record_id or record.get("task_type") != "workspace_private_data_migration"
+            or record.get("task_id") != record_id
+            or (not delivery and record.get("task_type") != "workspace_private_data_migration")
+            or (delivery and (old.get("terminal_audit_only") is not True or
+                not {"workspace_write", "external_write"}.issubset(set((record.get("registration") or {}).get("operations", [])))))
             or record.get("status") != "successful" or record.get("validation", {}).get("status") != "passed"
             or owner.get("agent") != agent or owner.get("session_id") != session_id or agent != "codex"
             or old.get("lease_id") != lease_path.stem or old.get("task_id") != record_id
@@ -1344,6 +1397,30 @@ def reissue_terminal_private_audit_lease(policy: dict, *, lease_path: Path, reco
     return destination, renewed
 
 
+def _private_audit_record_valid(record: dict, record_id: str, agent: str, lease: dict) -> bool:
+    owner = record.get("owner") or {}
+    common = (record.get("task_id") == record_id and not task_record_store.validate_record(record)
+              and record.get("validation", {}).get("status") == "passed"
+              and owner.get("agent") == agent and lease.get("task_id") == record_id
+              and lease.get("session_id") == owner.get("session_id") and lease.get("private_git_tree") is True)
+    if not common:
+        return False
+    if lease.get("delivery_audit_only") is True:
+        return (agent == "codex" and record.get("status") in {"in_progress", "successful"}
+                and {"workspace_write", "external_write"}.issubset(set((record.get("registration") or {}).get("operations", []))))
+    return record.get("task_type") == "workspace_private_data_migration" and record.get("status") == "successful"
+
+
+def _delivery_plan_path(record: dict, record_id: str, private: Path) -> Path:
+    from scripts.workspace import task_plans
+    path, plan = task_plans.read_plan(record["plan_id"])
+    if (task_plans.validate_plan(plan) or plan.get("plan_id") != record["plan_id"] or plan.get("status") != "completed"
+            or record_id not in plan.get("execution_task_ids", []) or not path.is_file()
+            or path.resolve() != path.absolute() or not path.resolve().is_relative_to(private)):
+        raise ValueError("delivery audit PLAN must be completed, linked and inside private storage")
+    return path
+
+
 def terminal_private_audit_allowed(record_id: str, agent: str, target: Path, lease: dict[str, Any]) -> bool:
     """Permit the final private Git snapshot only for the closed task's audit paths."""
     from scripts.workspace.project_context import private_storage_root
@@ -1354,20 +1431,25 @@ def terminal_private_audit_allowed(record_id: str, agent: str, target: Path, lea
         private = private_storage_root()
         path, record = read_record(record_id)
         owner = record.get("owner") or {}
-        if (private is None or record.get("task_id") != record_id or task_record_store.validate_record(record)
-                or record.get("task_type") != "workspace_private_data_migration"
-                or record.get("status") != "successful" or record.get("validation", {}).get("status") != "passed"
-                or owner.get("agent") != agent or lease.get("task_id") != record_id
-                or lease.get("session_id") != owner.get("session_id") or lease.get("private_git_tree") is not True):
+        if private is None or not _private_audit_record_valid(record, record_id, agent, lease):
             return False
         private = private.resolve()
+        if (not path.is_file() or path.resolve() != path.absolute()
+                or not path.resolve().is_relative_to(private / "records" / "tasks")):
+            return False
         git_root = private / ".git"
         if git_root.resolve() != git_root or not target.resolve().is_relative_to(git_root):
             return False
-        allowed = {path.resolve().relative_to(private).as_posix(),
-                   f"ledgers/tasks/{record_day(record):%Y/%m/%d}.md"}
-        if record.get("plan_id"):
-            plan_path, _ = task_plans.read_plan(record["plan_id"])
+        allowed = {path.resolve().relative_to(private).as_posix()}
+        if lease.get("delivery_audit_only") is not True or record.get("status") == "successful":
+            ledger_name = f"ledgers/tasks/{record_day(record):%Y/%m/%d}.md"
+            ledger = private / ledger_name
+            if lease.get("delivery_audit_only") is True and (not ledger.is_file() or ledger.resolve() != ledger.absolute()):
+                return False
+            allowed.add(ledger_name)
+        if record.get("plan_id") and (lease.get("delivery_audit_only") is not True or record.get("status") == "successful"):
+            plan_path = (_delivery_plan_path(record, record_id, private) if lease.get("delivery_audit_only") is True
+                         else task_plans.read_plan(record["plan_id"])[0])
             allowed.add(plan_path.resolve().relative_to(private).as_posix())
         top = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=private,
                              capture_output=True, text=True, check=True).stdout.strip()
@@ -1380,8 +1462,19 @@ def terminal_private_audit_allowed(record_id: str, agent: str, target: Path, lea
         for entry in entries:
             if len(entry) < 4 or (entry[:2] != b"??" and entry[:1] != b" ") or b"D" in entry[:2]:
                 return False
-            changed.add(entry[3:].decode("utf-8"))
-        return bool(changed) and changed <= allowed and path.resolve().relative_to(private).as_posix() in changed
+            name = entry[3:].decode("utf-8")
+            if lease.get("delivery_audit_only") is not True or name in allowed:
+                changed.add(name)
+        if not changed or not changed <= allowed:
+            return False
+        record_name = path.resolve().relative_to(private).as_posix()
+        if record_name in changed:
+            return True
+        if lease.get("delivery_audit_only") is not True or record.get("status") != "successful":
+            return False
+        recorded = subprocess.run(["git", "show", f"HEAD:{record_name}"], cwd=private,
+                                  capture_output=True, check=False)
+        return recorded.returncode == 0 and recorded.stdout == path.read_bytes()
     except (ValueError, OSError, UnicodeError, subprocess.CalledProcessError):
         return False
 
@@ -1458,11 +1551,9 @@ def recover_terminal_private_audit(private: Path, staging: Path, record_id: str,
     journal = json.loads(journal_path.read_text(encoding="utf-8"))
     path, record = read_record(record_id)
     owner = record.get("owner") or {}
-    if (task_record_store.validate_record(record) or record.get("task_id") != record_id
-            or record.get("task_type") != "workspace_private_data_migration"
-            or record.get("status") != "successful" or record.get("validation", {}).get("status") != "passed"
-            or owner.get("agent") != agent or lease.get("task_id") != record_id
-            or lease.get("session_id") != owner.get("session_id") or lease.get("private_git_tree") is not True
+    if (not _private_audit_record_valid(record, record_id, agent, lease)
+            or not path.is_file() or path.resolve() != path.absolute()
+            or not path.resolve().is_relative_to(private / "records" / "tasks")
             or journal.get("record_id") != record_id or journal.get("private") != str(private)):
         raise ValueError("private audit recovery identity is invalid")
     pid = journal.get("pid")
@@ -1484,15 +1575,24 @@ def recover_terminal_private_audit(private: Path, staging: Path, record_id: str,
         if head != baseline or current_hash != journal.get("old_index_sha256"):
             raise ValueError("private audit recovery state is ambiguous")
     elif journal.get("state") == "armed":
-        allowed = {path.resolve().relative_to(private).as_posix(), f"ledgers/tasks/{record_day(record):%Y/%m/%d}.md"}
-        if record.get("plan_id"):
+        allowed = {path.resolve().relative_to(private).as_posix()}
+        if lease.get("delivery_audit_only") is not True or record.get("status") == "successful":
+            allowed.add(f"ledgers/tasks/{record_day(record):%Y/%m/%d}.md")
+        if record.get("plan_id") and (lease.get("delivery_audit_only") is not True or record.get("status") == "successful"):
             from scripts.workspace import task_plans
-            plan_path, _ = task_plans.read_plan(record["plan_id"])
+            plan_path = (_delivery_plan_path(record, record_id, private) if lease.get("delivery_audit_only") is True
+                         else task_plans.read_plan(record["plan_id"])[0])
             allowed.add(plan_path.resolve().relative_to(private).as_posix())
         changed = subprocess.run(["git", "diff-tree", "-r", "--name-only", "-z", baseline, commit], cwd=private, capture_output=True, check=True).stdout
         parents = subprocess.run(["git", "rev-list", "--parents", "-n", "1", commit], cwd=private, capture_output=True, text=True, check=True).stdout.split()
         changed_paths = set(changed.decode("utf-8").split("\0")) - {""}
-        if parents != [commit, baseline] or not changed_paths <= allowed or path.resolve().relative_to(private).as_posix() not in changed_paths:
+        record_name = path.resolve().relative_to(private).as_posix()
+        record_in_change = record_name in changed_paths
+        if not record_in_change and lease.get("delivery_audit_only") is True and record.get("status") == "successful":
+            prior = subprocess.run(["git", "show", f"{baseline}:{record_name}"], cwd=private,
+                                   capture_output=True, check=False)
+            record_in_change = prior.returncode == 0 and prior.stdout == path.read_bytes()
+        if parents != [commit, baseline] or not changed_paths or not changed_paths <= allowed or not record_in_change:
             raise ValueError("private audit recovery commit is invalid")
         if head == baseline and current_hash == journal.get("new_index_sha256"):
             if digest((transaction / "old-index").read_bytes()) != journal.get("old_index_sha256"):
@@ -1537,22 +1637,49 @@ def commit_terminal_private_audit(policy: dict, manifest: dict, registry: dict, 
     staging = Path(manifest["runtime_roots"]["staging"]).resolve()
     recovered = recover_terminal_private_audit(private, staging, record_id, agent, lease)
     if recovered:
-        return recovered
+        if lease.get("delivery_audit_only") is not True:
+            return recovered
+        from scripts.workspace.task_ledger import record_day
+        current_path, current_record = read_record(record_id)
+        current_paths = [current_path]
+        if current_record.get("status") == "successful":
+            current_paths.append(private / f"ledgers/tasks/{record_day(current_record):%Y/%m/%d}.md")
+            if current_record.get("plan_id"):
+                current_paths.append(_delivery_plan_path(current_record, record_id, private))
+        def recorded_bytes(path: Path) -> bool:
+            if not path.is_file() or path.resolve() != path.absolute() or not path.resolve().is_relative_to(private):
+                return False
+            result = subprocess.run(["git", "show", f"{recovered}:{path.relative_to(private).as_posix()}"],
+                                    cwd=private, capture_output=True, check=False)
+            return result.returncode == 0 and result.stdout == path.read_bytes()
+        if all(recorded_bytes(path) for path in current_paths):
+            return recovered
     if not terminal_private_audit_allowed(record_id, agent, index, lease):
         raise ValueError("terminal private audit is not authorized or contains unrelated changes")
     status = subprocess.run(["git", "status", "--porcelain=v1", "-z", "--untracked-files=all"],
                             cwd=private, capture_output=True, check=True).stdout
     paths = [entry[3:].decode("utf-8") for entry in status.split(b"\0") if entry]
+    if lease.get("delivery_audit_only") is True:
+        from scripts.workspace.task_ledger import record_day
+        record_path, current_record = read_record(record_id)
+        allowed = {record_path.resolve().relative_to(private).as_posix()}
+        if current_record.get("status") == "successful":
+            allowed.add(f"ledgers/tasks/{record_day(current_record):%Y/%m/%d}.md")
+            if current_record.get("plan_id"):
+                plan_path = _delivery_plan_path(current_record, record_id, private)
+                allowed.add(plan_path.resolve().relative_to(private).as_posix())
+        paths = [name for name in paths if name in allowed]
+        if any((private / name).resolve() != (private / name).absolute() or
+               not (private / name).resolve().is_relative_to(private) for name in paths):
+            raise ValueError("private audit paths must be regular files inside private storage")
     snapshots = {(private / path).as_posix(): (private / path).read_bytes() for path in paths}
     record_path, _ = read_record(record_id)
-    captured = json.loads(snapshots[record_path.as_posix()])
+    captured_bytes = snapshots.get(record_path.as_posix(), record_path.read_bytes())
+    captured = json.loads(captured_bytes)
     if not isinstance(captured, dict):
         raise ValueError("captured private audit record is invalid")
     owner = captured.get("owner") or {}
-    if (task_record_store.validate_record(captured) or captured.get("task_id") != record_id
-            or captured.get("task_type") != "workspace_private_data_migration"
-            or captured.get("status") != "successful" or captured.get("validation", {}).get("status") != "passed"
-            or owner.get("agent") != agent or owner.get("session_id") != lease.get("session_id")):
+    if not _private_audit_record_valid(captured, record_id, agent, lease):
         raise ValueError("captured private audit record is invalid")
     if not terminal_private_audit_allowed(record_id, agent, index, lease):
         raise ValueError("private audit changed during validation")
@@ -1592,7 +1719,10 @@ def commit_terminal_private_audit(policy: dict, manifest: dict, registry: dict, 
         env["GIT_INDEX_FILE"] = str(temporary_index)
         def git(*arguments: str) -> subprocess.CompletedProcess:
             return subprocess.run(["git", *arguments], cwd=private, env=env, capture_output=True, check=True)
-        git("read-tree", baseline)
+        if lease.get("delivery_audit_only") is True:
+            temporary_index.write_bytes(original_index)
+        else:
+            git("read-tree", baseline)
         git("add", "--", *paths)
         staged = git("diff", "--cached", "--name-only", "-z").stdout
         if set(staged.decode("utf-8").split("\0")) - {""} != set(paths):
@@ -1609,7 +1739,8 @@ def commit_terminal_private_audit(policy: dict, manifest: dict, registry: dict, 
         if (git("rev-parse", "HEAD").stdout.decode().strip() != baseline or
                 git("symbolic-ref", "--quiet", "HEAD").stdout.decode().strip() != branch or
                 index.read_bytes() != original_index or
-                any((private / path).read_bytes() != snapshots[(private / path).as_posix()] for path in paths)):
+                any((private / path).read_bytes() != snapshots[(private / path).as_posix()] for path in paths) or
+                record_path.read_bytes() != captured_bytes):
             raise ValueError("private audit changed before commit")
         journal.update(state="armed", commit=commit,
                        new_index_sha256=hashlib.sha256(temporary_index.read_bytes()).hexdigest())
@@ -2334,7 +2465,13 @@ def add_lease_commands(commands: Any, *, destination: str) -> None:
     renew_terminal.add_argument('--agent', required=True)
     renew_terminal.add_argument('--approval', required=True)
     renew_terminal.add_argument('--hours', type=float, default=1)
-    for parser in (validate, issue, revoke, close, renew_terminal):
+    delivery = actions.add_parser('issue-delivery-audit', help='Issue a command-only lease for this active task private audit.')
+    delivery.add_argument('--task-id', required=True)
+    delivery.add_argument('--session-id', required=True)
+    delivery.add_argument('--agent', required=True)
+    delivery.add_argument('--approval', required=True)
+    delivery.add_argument('--hours', type=float, default=1)
+    for parser in (validate, issue, revoke, close, renew_terminal, delivery):
         parser.add_argument('--format', choices=('text', 'json'), default='text')
 
 
@@ -2526,6 +2663,10 @@ def main() -> int:
             path, lease = reissue_terminal_private_audit_lease(policy, lease_path=Path(args.lease_file),
                 record_id=args.task_id, session_id=args.session_id, agent=args.agent,
                 approval=args.approval, hours=args.hours)
+            payload = {'status': 'CREATED', 'path': str(path), 'lease': lease}
+        elif args.command == 'lease' and args.action == 'issue-delivery-audit':
+            path, lease = issue_delivery_audit_lease(policy, record_id=args.task_id,
+                session_id=args.session_id, agent=args.agent, approval=args.approval, hours=args.hours)
             payload = {'status': 'CREATED', 'path': str(path), 'lease': lease}
         else:
             payload = validate_lease(policy, load_yaml(Path(args.lease_file)))

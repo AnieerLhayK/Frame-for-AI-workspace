@@ -107,6 +107,14 @@ history rewriting, arbitrary remote targets, or bypassing capabilities.
    privately before this note; its source receipt contains only hashes and the
    private baseline commit. Preflight accepts this successfully finalized TASK only
    for those exact audit paths.
+   For an ordinary Codex delivery with active `workspace_write` and
+   `external_write` registration, `workspace agent lease issue-delivery-audit`
+   issues an explicitly user-authorized, at-most-one-hour command-only lease.
+   `workspace agent lease close-private-audit` snapshots only that active task's
+   record before review; after successful finalization it snapshots that record,
+   its day ledger and linked PLAN. The command preserves unrelated unstaged
+   private files, rejects any staged changes, and uses its recovery journal.
+   This lease never authorizes ordinary private Git writes or another task.
    Integrate and push this reviewed audit batch without a new TASK or another
    finalization. Audit-only closure does not change published source and does
    not trigger another publication. This is the terminal delivery step.

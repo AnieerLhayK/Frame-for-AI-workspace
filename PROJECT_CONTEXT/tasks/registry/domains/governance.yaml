@@ -13,13 +13,8 @@ tasks:
     - shared/schemas/agent_registration.schema.json
     - scripts/workspace/agent_governance.py
     - scripts/workspace/governance/
-    - scripts/workspace/merge_safety.py
-    - scripts/workspace/task_records.py
-    - scripts/workspace/verify_change_scope.py
-    - scripts/workspace/workflow_check.py
-    - scripts/tests/workspace/test_agent_governance.py
-    - scripts/tests/workspace/test_merge_safety.py
     optional:
+    - selected merge, task-record, scope or workflow source and focused tests when changing those mechanisms
     - task-record tests when changing task-record behavior
     - selected CLI delegation when changing command dispatch
     - explicitly selected reporting policy when changing report production
@@ -47,7 +42,6 @@ tasks:
     - README.md
     - README.zh-CN.md
     - ARCHITECTURE.md
-    - scripts/workspace/agent_governance.py
     - scripts/workspace/agent_governance.py
     - scripts/workspace/governance/
     - scripts/workspace/merge_safety.py
@@ -100,9 +94,8 @@ tasks:
     required:
     - shared/governance/agent_registry.yaml
     - shared/schemas/agent_registration.schema.json
-    - scripts/workspace/agent_governance.py
     optional:
-    - focused registration tests in scripts/tests/workspace/test_agent_governance.py when changing validator behavior
+    - agent registration validator and focused tests when changing validator behavior
     - shared/governance/agent_governance_policy.md
     ignore:
     - runtime platform guards

@@ -33,5 +33,21 @@ jobs:
       - name: Check Python syntax
         run: python -m compileall -q scripts
 
+      - name: Configure isolated private task storage for CI
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          manifest_path = Path('workspace_manifest.yaml')
+          manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+          private_root = Path(os.environ['RUNNER_TEMP']) / 'workspace-private-ci'
+          for relative in ('records/tasks', 'records/plans', 'ledgers/tasks'):
+              (private_root / relative).mkdir(parents=True, exist_ok=True)
+          manifest['runtime_roots']['workspace_private'] = str(private_root)
+          manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+          PY
+
       - name: Run tests
         run: python -m scripts.reporting.ci_run

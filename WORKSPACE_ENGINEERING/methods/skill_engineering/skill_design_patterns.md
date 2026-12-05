@@ -82,3 +82,9 @@ Each dimension is independently decoupled. A skill can be exposed on Codex, Open
 
 The execution_mode (`text_only` / `record_write` / `source_patch`) must be within the skill's authority. A `runtime_output_only` authority cannot activate `source_patch` mode.
 
+
+## Explicit Resume Skill
+
+A user-invoked resume skill can recover the current goal and existing authorization, then continue actionable work instead of ending at an intermediate checkpoint. Distinguish a recoverable failure from a genuine need for user intervention; pursue independent work before reporting the exact decision or action needed. Request an exception only when the applicable rule provides an authorization path. Invocation never expands authority.
+
+Validate explicit invocation and platform exposure separately from scenario behavior. A prompt-level skill cannot guarantee that the runtime or model will never stop early. Local experience, 2026-12-05: this pattern was designed against observed premature stops; behavioral reliability remains unverified until exercised in real tasks.
