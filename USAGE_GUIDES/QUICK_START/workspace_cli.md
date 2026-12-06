@@ -82,6 +82,12 @@ workspace workflow check <task-id> --record-id <TASK-ID>
 
 ### DeepSeek 受控维护
 
+DSH Desktop 和 headless CLI 同时发现原生项目级、用户级及已配置的内置技能，
+并保留 DSH 专用技能目录。项目级入口包括 `.agents/skills` 和 `.dsh/skills`；
+能发现不代表自动获得执行或写入权限。DSH 优先以最近的 Git 根为项目根，
+没有 Git 根时使用当前工作目录。数电课程请将课程根选为工作目录；
+Workspace 专用 CLI 启动器固定从 Workspace 根启动，不会选择课程根。
+
 先使用 `workspace skill dsh-preview --format json` 检查已批准的候选技能、
 预期触发方式、来源和登记状态。该命令只读，不会加载技能、修改 Desktop 或授予
 权限；`adaptation_required` 提示需审查平台适配，`adaptation_ready_for_verification`

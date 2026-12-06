@@ -14,6 +14,8 @@ Keep the shared worktree on `dev`; do not switch branches or rewrite history. Gi
 
 The headless CLI is the normal terminal entry. From a Workspace shell, run `scripts/platform/dsh-workspace-cli.cmd <task>`; it starts from the Workspace root and gives DSH only the Workspace sandbox plus `.git`. Do not load a second, limited SDK adapter for routine work.
 
+Desktop and headless skill discovery use DSH's default project and user roots and any configured bundled root alongside the dedicated DSH skill directories. This makes a project's `.agents/skills` and `.dsh/skills` discoverable without copying their sources; discovery does not grant authority. DSH chooses the nearest ancestor containing `.git`, or the current working directory when there is none. Select the course root as the DSH project or CLI working directory to discover its local skills. The Workspace CLI wrapper always selects the Workspace root; use the regular DSH entry from the course root for course-local work. Fully restart Desktop and start a new session after changing its profile.
+
 Run relevant checks before claiming completion. Attribute source and version when using third-party plugins. Before enabling automatic updates or additional plugins, confirm their reviewed permission, storage, network and memory behavior.
 
 ## Verify Plugins That Register Model Tools
