@@ -36,6 +36,23 @@ bootstrap -> validate manifest -> migration dry-run -> validate protocols -> che
 
 ## Patterns From Experience
 
+### Keep Gateway Startup Independent of the Working Directory
+
+Model tool permissions and runtime installation are separate control points.
+Disable model tools in the gateway configuration and verify the effective tool
+list on each channel. Start the gateway with a preinstalled interpreter and
+explicit data paths under a dedicated OS identity. Give that identity read access
+to the runtime and write access only to the state it needs.
+On Windows, copy the deployment environment independently of the package
+cache. A hard-linked executable can retain the cache's access rules even
+inside a read-only directory. Check the executable and its dependencies, then
+try opening a new file under the actual service identity.
+
+Run startup and restart from two disposable working directories. Verify where
+the gateway writes and check that no package store or installer staging appears.
+Before quarantining old copies, check running process images and launcher
+references. See [the Hermes Windows incident](../evidence/hermes_windows_runtime_boundary.md).
+
 ### Claude Code Handoff Compatibility
 
 When adding Claude Code as a new platform (2026-06-13), the workspace used the following compatibility arrangement. The root import shim has since been retired; current loading is documented in `USAGE_GUIDES/QUICK_START/claude_code.md`.

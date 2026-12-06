@@ -106,6 +106,7 @@ EXCLUDED_PATHS = {
     "packages/sci-system",
     "packages/ai-workbench",
     "packages/vivado-experiments-operator",
+    "PROJECT_CONTEXT/tasks/registry/domains/vivado-experiments.yaml",
     # Local Desktop launchers and their private integration test are not
     # framework source; exporting the test without its shim breaks validation.
     "scripts/platform/dsh.cmd",

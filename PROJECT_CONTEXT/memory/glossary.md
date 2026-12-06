@@ -96,10 +96,10 @@ separately planned stages.
 ## vivado-experiments-operator
 
 A domain package for Vivado experiment operation, data and evidence curation,
-and report workflows. It is currently a registered empty scaffold. Vivado-specific
-behavior belongs here; generic methods may later be extracted into Sci-system.
-Registration does not mean external resources have been imported or operations
-are available.
+and report workflows. It contains the migrated Writing Rexports and VivadoEr
+development skills. Vivado-specific behavior belongs here; generic methods may
+later be extracted into Sci-system. Original course materials and projects remain
+external, and skill registration alone does not authorize experiment operations.
 
 ## experiment-workflow
 
