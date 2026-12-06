@@ -31,7 +31,7 @@ domains:
     read_when: "Future options, risks, or their history are explicitly relevant."
   todo:
     path: "PROJECT_CONTEXT/todo"
-    read_when: "Unfinished or trigger-based work is relevant."
+    read_when: "Follow compatibility pointers to the manifest-declared private todo board."
   reports:
     path: "PROJECT_CONTEXT/reports"
     read_when: "A context-local report is explicitly relevant."

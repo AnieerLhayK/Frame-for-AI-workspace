@@ -2,7 +2,7 @@ schema_version: "0.2"
 purpose: "Low-status registry for potential workspace integration improvements that are not active todo items."
 
 rules:
-  - "Use this file for reusable improvement options that are plausible but not ready to become PROJECT_CONTEXT/todo/ or enforceable policy."
+  - "Use this file for reusable improvement options that are plausible but not ready for the manifest-declared private todo board or enforceable policy."
   - "Check it when a new issue resembles a previously noticed integration gap."
   - "Promote an option to task routing, shared policy, tooling, or todo only when current evidence makes it actionable."
   - "Move implemented or rejected options to history/optimization_options.yaml with migration metadata."

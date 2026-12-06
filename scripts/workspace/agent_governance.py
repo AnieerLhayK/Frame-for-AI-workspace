@@ -698,6 +698,45 @@ def classify_path(
     raw_path: str,
 ) -> dict[str, Any]:
     value = raw_path.strip().strip("\"'")
+    # Only direct Markdown files in the manifest-owned private todo directory
+    # receive the lightweight maintenance surface. Resolve links before
+    # comparing so a junction or symlink cannot escape the private root.
+    private_root = manifest.get("runtime_roots", {}).get("workspace_private", "")
+    if (private_root and is_absolute_path(str(private_root))
+            and is_absolute_path(value) and ".." not in PureWindowsPath(value).parts):
+        candidate = Path(value)
+        todo_root = Path(str(private_root)).resolve() / "todo"
+        protected_roots = [str(WORKSPACE_ROOT),
+                           str(manifest.get("workspace", {}).get("source_of_truth", "")),
+                           *map(str, manifest.get("platform_roots", {}).values())]
+        protected_roots.extend(str(item.get("staging_path", "")) for item in
+                               policy.get("managed_platform_publishers", {}).values()
+                               if isinstance(item, dict))
+        protected_roots += [str(Path(root).resolve()) for root in protected_roots
+                            if root and Path(root).is_absolute()]
+        core = next((item for item in policy.get("surface_classes", [])
+                     if item.get("id") == "governance_structure"), None)
+        if not core:
+            raise ValueError("Missing surface classification: governance_structure")
+        logical_path = "PROJECT_CONTEXT/todo/" + candidate.name
+        core_instruction = any(path_matches(logical_path, str(pattern))
+                               for pattern in core.get("path_patterns", []))
+        if (candidate.suffix.casefold() == ".md"
+                and candidate.name.casefold() != "skill.md" and not core_instruction
+                and not candidate.is_symlink()
+                and todo_root.is_dir()
+                and todo_root.resolve() == todo_root
+                and candidate.resolve().parent == todo_root.resolve()
+                and not candidate.is_dir()
+                and all(not root or absolute_path_relative_to(str(todo_root), root) is None
+                        for root in protected_roots)):
+            surface = next((item for item in policy.get("surface_classes", [])
+                            if item.get("id") == "private_todo"), None)
+            if not surface or not surface.get("required_capability"):
+                raise ValueError("Missing surface classification: private_todo")
+            return {"surface": "private_todo", "required_capability": str(surface["required_capability"]),
+                    "path": str(candidate.resolve()), "workspace_relative": "",
+                    "platform": "", "publisher": "", "requires_external_write": False}
     for publisher_id, publisher in policy.get("managed_platform_publishers", {}).items():
         if not isinstance(publisher, dict):
             continue
@@ -1828,6 +1867,12 @@ def check_access(
 
     if operation == "read":
         allowed = target["surface"] != "external_environment"
+        if target["surface"] == "private_todo":
+            logical_path = "PROJECT_CONTEXT/todo/" + Path(target["path"]).name
+            allowed = (resolved["registration_status"] == "active"
+                       and "read" in resolved["capabilities"]
+                       and any(path_matches(logical_path, str(scope))
+                               for scope in resolved["path_scopes"]))
         return {
             "status": "ALLOW" if allowed else "DENY",
             "agent": resolved["agent"],
@@ -1839,7 +1884,9 @@ def check_access(
             "reason": (
                 "workspace reads are allowed"
                 if allowed
-                else "external paths are outside this policy"
+                else ("target is outside the effective read scope"
+                      if target["surface"] == "private_todo"
+                      else "external paths are outside this policy")
             ),
         }
 
@@ -1851,6 +1898,12 @@ def check_access(
         path_matches(comparable, str(scope)) or (private_mapping and path_matches(private_mapping[0], str(scope)))
         for scope in resolved["path_scopes"]
     )
+    if target["surface"] == "private_todo":
+        logical_path = "PROJECT_CONTEXT/todo/" + Path(target["path"]).name
+        legacy_target = classify_path(policy, manifest, logical_path)
+        scope_allowed = (resolved["registration_status"] == "active"
+                         and legacy_target["required_capability"] in resolved["capabilities"] and any(
+            path_matches(logical_path, str(scope)) for scope in resolved["path_scopes"]))
     if allowed and not scope_allowed:
         allowed = False
         reason = "target is outside the effective registration path scopes"
@@ -1918,6 +1971,7 @@ def check_access(
                 "workspace_other": "source_patch",
                 "development_source": "source_patch",
                 "workflow_record": "record_write",
+                "private_todo": "record_write",
                 "external_environment": "environment_write",
             }.get(target["surface"])
             allowed_modes = {
@@ -2563,7 +2617,11 @@ def main() -> int:
             registration_error = None
             if args.operation == "write":
                 target = classify_path(policy, manifest, args.path)
-                if not args.record_id:
+                if target["surface"] == "private_todo" and not args.external_client_root:
+                    # This narrowly scoped daily maintenance surface is
+                    # authorized by agent/skill capability, without a TASK.
+                    pass
+                elif not args.record_id:
                     registration_error = "--record-id is required for a write check"
                 else:
                     try:

@@ -24,7 +24,6 @@ tasks:
     - external-skills/engineering/gh-fix-ci/
     - external-skills/engineering/registry.json
     - external-skills/THIRD_PARTY_NOTICES.txt
-    - PROJECT_CONTEXT/todo/external-skills.md
     - PROJECT_CONTEXT/memory/decisions.md
     - PROJECT_CONTEXT/memory/glossary.md
     - PROJECT_CONTEXT/tasks/records/**

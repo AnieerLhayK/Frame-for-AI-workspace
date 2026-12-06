@@ -55,6 +55,10 @@ registration_policy:
     - retired
 
 surface_classes:
+  # Runtime classification resolves this surface from the manifest root.
+  - id: private_todo
+    required_capability: record_write
+    path_patterns: []
   # Core controls precede ordinary source and record directories, including
   # nested instruction entrypoints. Mixed files remain core controls.
   - id: governance_structure

@@ -108,16 +108,12 @@ tasks:
     - git diff --check
   project_memory_maintenance:
     use_when:
-    - Reconciling current status, todo priorities, handoff notes, or recent completed-task
+    - Reconciling current status, handoff notes, or recent completed-task
       metadata without changing workspace behavior.
     use_when_zh:
-    - 更新当前状态、待办优先级、交接记录或已完成任务元数据，不改变工作区行为
+    - 更新当前状态、交接记录或已完成任务元数据，不改变工作区行为
     required:
     - PROJECT_CONTEXT/continuity/current_status.md
-    - PROJECT_CONTEXT/todo/README.md
-    - PROJECT_CONTEXT/todo/external-skills.md
-    - PROJECT_CONTEXT/todo/workspace-optimization.md
-    - PROJECT_CONTEXT/todo/package-development.md
     optional:
     - PROJECT_CONTEXT/tasks/ledger/README.md
     - PROJECT_CONTEXT/continuity/session_handoff.md
@@ -138,21 +134,6 @@ tasks:
     write_scope:
     - PROJECT_CONTEXT/continuity/current_status.md
     - PROJECT_CONTEXT/memory/decisions.md
-    - PROJECT_CONTEXT/todo/README.md
-    - PROJECT_CONTEXT/todo/pi-codex-experiment.md
-    - PROJECT_CONTEXT/todo/pi-codex-experiment.zh-CN.md
-    - PROJECT_CONTEXT/todo/desktop-commander.md
-    - PROJECT_CONTEXT/todo/desktop-commander.zh-CN.md
-    - PROJECT_CONTEXT/todo/external-skills.md
-    - PROJECT_CONTEXT/todo/workspace-optimization.md
-    - PROJECT_CONTEXT/todo/package-development.md
-    - PROJECT_CONTEXT/todo/README.zh-CN.md
-    - PROJECT_CONTEXT/todo/personal-experiment-box.md
-    - PROJECT_CONTEXT/todo/personal-experiment-box.zh-CN.md
-    - PROJECT_CONTEXT/todo/idea-to-prototype.md
-    - PROJECT_CONTEXT/todo/idea-to-prototype.zh-CN.md
-    - PROJECT_CONTEXT/todo/download-intake.md
-    - PROJECT_CONTEXT/todo/download-intake.zh-CN.md
     - PROJECT_CONTEXT/tasks/ledger/README.md
     - PROJECT_CONTEXT/continuity/session_handoff.md
     - PROJECT_CONTEXT/documentation/doc_pair_registry.yaml
@@ -369,7 +350,6 @@ tasks:
     - PROJECT_CONTEXT/tasks/registry/index.yaml
     - PROJECT_CONTEXT/tasks/ledger/README.md
     - PROJECT_CONTEXT/continuity/current_status.md
-    - PROJECT_CONTEXT/todo/README.md
     - README.md
     - ARCHITECTURE.md
     - AGENTS.md

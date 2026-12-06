@@ -1,5 +1,18 @@
 # Decisions
 
+## Keep Active Todos In The Private Workspace Store
+
+- decision: Maintain active todo items in `runtime_roots.workspace_private/todo`,
+  using the existing private Git repository. Keep workspace Git entrypoints as
+  pointers for current consumers and keep completed history in Git history.
+- date: 2026-12-06, owner-confirmed todo migration and maintenance plan.
+- reason: A single external board avoids accumulating daily work in source Git
+  while retaining existing private storage and recovery history.
+- consequence: Direct ordinary Markdown maintenance by an in-workspace agent with
+  existing todo write authority and `record_write` needs no TASK; acting skill authority
+  still applies. Executing the work described by a todo requires its normal
+  task route and authorization.
+
 ## Restore Official CI Repair Instructions Before Building The Monitor
 
 - decision: Own `gh-fix-ci` as a pinned official external skill under engineering,

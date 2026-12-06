@@ -1,5 +1,11 @@
 # Glossary
 
+## todo board
+
+The current collection of work that remains to be done, is waiting for a
+trigger, or needs real-use feedback. A todo identifies follow-up work; it does
+not authorize execution or replace an execution TASK when one is required.
+
 ## automatic disk scan
 
 A scheduled or default metadata inventory whose configuration controls scope,

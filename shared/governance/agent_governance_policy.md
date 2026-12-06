@@ -16,6 +16,7 @@ edit workspace structure, or change a platform projection.
 | Core governance | instructions, authority and scope rules, guards, integration and publishing controls | `structural_write` |
 | Development source | ordinary tools, skills, tests and usage documentation | `source_write` |
 | Workflow records | TASK, PLAN and task ledger | `record_write` |
+| Private todo | Ordinary Markdown files directly under manifest `runtime_roots.workspace_private/todo`; agent instructions excluded | `record_write` |
 
 The ordered machine-readable form is `shared/governance/agent_governance.yaml`.
 Core controls match before ordinary directories, including nested instruction files.
@@ -23,8 +24,11 @@ Mixed files stay protected; unclassified paths require structural authority.
 Claude does not issue leases or review structural change requests. Delivery
 approval is separate from editing authority; use the Git integration policy.
 
-All runtime adapters use the shared authorization interface. Claude native writes
-resolve an owned TASK by Claude session ID (or an explicit matching prelaunch
+All runtime adapters use the shared authorization interface. In-workspace active
+agents with `record_write` and existing `PROJECT_CONTEXT/todo` write authority may
+maintain direct private-todo Markdown files without a TASK; this does not
+authorize their linked work or override skill authority. Other paths, nested paths and external targets retain their existing
+checks. Claude native writes resolve an owned TASK by Claude session ID (or an explicit matching prelaunch
 selection) and check its scope before writing. Shell execution requires an owned
 TASK except for simple read-only commands and task creation; successful TASKs
 permit only the finite audit-close commands and exact audit paths;

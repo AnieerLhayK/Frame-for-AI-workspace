@@ -21,7 +21,8 @@ their own facts.
 - `knowledge/`: topic index and topic-local entries.
 - `potential_for_future/`: active options and risks; terminal history is read
   only for named audits or migrations.
-- `todo/`: unfinished or trigger-based work.
+- `todo/`: compatibility pointers to the private todo board under the manifest's
+  `runtime_roots.workspace_private`.
 - `reports/`: context-local reports; `history/` is excluded from startup.
 
 The root registry YAML compatibility projections were retired on 2026-07-19.

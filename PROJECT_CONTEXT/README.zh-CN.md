@@ -19,7 +19,7 @@
 - `tasks/`：任务路由、结构化记录和日期台账；
 - `knowledge/`：主题索引与主题条目；
 - `potential_for_future/`：活动选项、风险及其历史；
-- `todo/`：未完成或触发式工作；
+- `todo/`：指向 manifest 中 `runtime_roots.workspace_private` 私有待办看板的兼容入口；
 - `reports/`：上下文报告；`history/` 默认不进入启动上下文。
 
 根部 registry YAML 兼容投影已于 2026-07-19 正式废弃。请直接使用

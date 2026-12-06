@@ -192,7 +192,6 @@ tasks:
     - PROJECT_CONTEXT/tasks/registry/index.yaml
     - PROJECT_CONTEXT/tasks/registry/domains/continuity.yaml
     - PROJECT_CONTEXT/tasks/registry/domains/governance.yaml
-    - PROJECT_CONTEXT/todo/workspace-optimization.md
     - shared/governance/agent_registry.yaml
     - shared/governance/agent_governance.yaml
     - shared/governance/agent_governance_policy.md

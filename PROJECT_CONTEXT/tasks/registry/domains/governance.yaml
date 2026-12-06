@@ -288,7 +288,6 @@ tasks:
     - PROJECT_CONTEXT/tasks/registry/index.yaml
     - PROJECT_CONTEXT/tasks/ledger/README.md
     - PROJECT_CONTEXT/continuity/current_status.md
-    - PROJECT_CONTEXT/todo/README.md
     - USAGE_GUIDES/QUICK_START/workspace_cli.md
     - WORKSPACE_ENGINEERING/methods/governance_patterns.md
     - shared/governance/agent_governance.yaml
@@ -315,7 +314,6 @@ tasks:
     - PROJECT_CONTEXT/tasks/records/
     - PROJECT_CONTEXT/tasks/ledger/
     - PROJECT_CONTEXT/knowledge/topics/
-    - PROJECT_CONTEXT/todo/workspace-optimization.md
     - PROJECT_CONTEXT/memory/decisions.md
     - shared/operations/reporting_policy.md
     - shared/schemas/package_protocol_manifest.schema.json
@@ -397,7 +395,6 @@ tasks:
     - PROJECT_CONTEXT/memory/decisions.md
     - PROJECT_CONTEXT/tasks/records/**
     - PROJECT_CONTEXT/tasks/ledger/**
-    - PROJECT_CONTEXT/todo/README.md
     - shared/governance/agent_governance_policy.md
     - shared/governance/agent_governance.yaml
     - shared/governance/agent_registry.yaml
