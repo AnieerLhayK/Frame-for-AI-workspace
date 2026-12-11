@@ -8,6 +8,25 @@ from scripts.publishing import sync_public_projections as sync
 from scripts.publishing import workspace_state
 
 
+def test_sync_attempts_all_publishers_and_summarizes_failures(capsys) -> None:
+    calls = []
+
+    def runner(command, **_kwargs):
+        calls.append(command[2])
+        if command[2].endswith(".a"):
+            raise subprocess.TimeoutExpired(command, 3)
+        return subprocess.CompletedProcess(command, 7 if command[2].endswith(".b") else 0)
+
+    result = sync.sync_publishers({name: f"scripts/{name}.py" for name in "cba"}, [],
+                                  record_id="TASK-test", agent="codex", push=True,
+                                  skip_tests=False, runner=runner)
+    assert result == 1
+    assert calls == ["scripts.a", "scripts.b", "scripts.c"]
+    output = capsys.readouterr()
+    assert "Succeeded: c" in output.out
+    assert "a:" in output.err and "b: exit 7" in output.err
+
+
 def test_registered_publishers_are_discovered_from_policy(tmp_path: Path) -> None:
     script = tmp_path / "scripts" / "sync_demo.py"
     script.parent.mkdir(parents=True)

@@ -109,7 +109,6 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.force_dirty and not args.preview:
         parser.error("--force-dirty is only valid for preview")
-    completed = False
     try:
         source, staging, remote = config(load_yaml(POLICY_PATH))
         sync.require_managed_publish_authorization(publisher_id=PUBLISHER_ID, publisher_script=PUBLISHER_SCRIPT,
@@ -122,28 +121,35 @@ def main(argv=None):
         revision = result.stdout.strip()
         projection = projection_module(source)
         projection.validate_provenance(projection.provenance(revision), require_revision=True)
-        if staging.exists() and any(item.name != "checkout" for item in staging.iterdir()):
-            raise RuntimeError("Registered staging has unexpected contents; audit required")
-        checkout = staging / "checkout"
-        sync.prepare_initializable_staging(checkout, remote, lambda path, ref: verify_baseline(path, ref, projection))
-        projection.export(source, checkout, source_revision=revision, git_staging=True)
-        verify_export(checkout, source, revision, run_tests=not args.skip_tests)
-        if args.preview:
-            sync.preview_staging_remotely(checkout, "preview: ai-workbench portable tools")
-        elif args.push:
-            sync.commit_and_push(checkout, "sync: ai-workbench portable tools")
-            result = sync.run_git(["git", "rev-parse", "HEAD"], checkout)
-            print(f"[OK] Workspace {revision}; projection {result.stdout.strip()}")
-        else:
-            print(f"[OK] Dry run verified Workspace {revision}; no remote changes")
-        completed = True
+        with sync.projection_cache_lock(staging):
+            if any(item.name not in {"checkout", "publish.lock"} for item in staging.iterdir()):
+                raise RuntimeError("Registered staging has unexpected contents; audit required")
+            checkout = staging / "checkout"
+            baseline = sync.prepare_initializable_staging(checkout, remote, lambda path, ref: verify_baseline(path, ref, projection))
+            projection.export(source, checkout, source_revision=revision, git_staging=True)
+            verify_export(checkout, source, revision, run_tests=not args.skip_tests)
+            if args.preview:
+                sync.preview_staging_remotely(checkout, "preview: ai-workbench portable tools")
+                if baseline is None:
+                    sync.clear_verified_export(checkout)
+                    result = sync.run_git(["git", "update-ref", "-d", "refs/heads/main"], checkout)
+                    if result.returncode:
+                        raise RuntimeError("Cannot restore empty cache after preview")
+            elif args.push:
+                sync.commit_and_push(checkout, "sync: ai-workbench portable tools")
+                result = sync.run_git(["git", "rev-parse", "HEAD"], checkout)
+                remote_head = sync.run_git(["git", "ls-remote", remote, "refs/heads/main"])
+                if (result.returncode or remote_head.returncode
+                        or remote_head.stdout.split()[:1] != [result.stdout.strip()]):
+                    raise RuntimeError("Cannot confirm published projection revision")
+                print(f"[OK] Workspace {revision}; projection {result.stdout.strip()}")
+            else:
+                sync.clear_verified_export(checkout)
+                print(f"[OK] Dry run verified Workspace {revision}; no remote changes")
+        print("[INFO] Retained verified Git checkout for incremental publication")
     except (RuntimeError, ValueError, KeyError, OSError, subprocess.TimeoutExpired) as error:
         print(f"[FAIL] {error}", file=sys.stderr)
         return 1
-    finally:
-        if completed:
-            cleaned = sync.cleanup_staging(staging, staging)
-            print(f"[INFO] Registered staging cleanup: {'complete' if cleaned else 'retained'}")
     return 0
 
 

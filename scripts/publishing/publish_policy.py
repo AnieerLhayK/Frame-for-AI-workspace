@@ -150,9 +150,11 @@ EXCLUDED_PATHS = {
     "scripts/tests/workspace/test_hermes_skill_deployment.py",
     "scripts/tests/workspace/test_hermes_skill_approval.py",
     "scripts/workspace/disk_scan_cleanup.py",
+    "scripts/workspace/disk_scan_isolated.py",
     "scripts/workspace/disk_scan_report_runtime.py",
     "scripts/workspace/disk_scan_cleanup_native.ps1",
     "scripts/tests/workspace/test_disk_scan_cleanup.py",
+    "scripts/tests/workspace/test_disk_scan_isolated.py",
     "scripts/tests/workspace/test_disk_scan_report_runtime.py",
     # These project-private tests rely on governance capabilities and TASK
     # records that the public projection intentionally scrubs.
@@ -269,7 +271,7 @@ TEMPLATE_FILES: set[str] = {
 SKELETON_DIRS = []
 
 PUBLIC_EXTENSION_LAYERS = ("skills", "external-skills", "packages")
-PRIVATE_TASK_IDS = {"workspace_private_data_migration"}
+PRIVATE_TASK_IDS = {"workspace_private_data_migration", "disk_scan_checkout_refresh"}
 
 def _compile_substitutions() -> list[tuple[re.Pattern[str], str]]:
     """Compile substitutions for literal and JSON-escaped Windows paths."""

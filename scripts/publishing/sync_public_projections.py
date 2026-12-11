@@ -112,8 +112,10 @@ def sync_publishers(
     force_dirty: bool = False,
     runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
 ) -> int:
-    """Run the selected publishers in a deterministic order; stop on failure."""
+    """Run every selected publisher and report all results."""
     targets = list(selected) if selected else sorted(publishers)
+    succeeded = []
+    failures = {}
     for publisher_id in targets:
         command = publisher_command(
             publishers[publisher_id],
@@ -125,11 +127,18 @@ def sync_publishers(
             force_dirty=force_dirty,
         )
         print(f"[INFO] {publisher_id}: {' '.join(command)}")
-        result = runner(command, cwd=WORKSPACE_ROOT, text=True)
-        if result.returncode != 0:
-            print(f"[FAIL] {publisher_id} exited {result.returncode}", file=sys.stderr)
-            return result.returncode or 1
-    return 0
+        try:
+            result = runner(command, cwd=WORKSPACE_ROOT, text=True)
+            if result.returncode:
+                failures[publisher_id] = f"exit {result.returncode}"
+            else:
+                succeeded.append(publisher_id)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            failures[publisher_id] = str(error)
+    print(f"[SUMMARY] Succeeded: {', '.join(succeeded) or 'none'}")
+    for publisher_id, failure in failures.items():
+        print(f"[FAIL] {publisher_id}: {failure}", file=sys.stderr)
+    return 1 if failures else 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:

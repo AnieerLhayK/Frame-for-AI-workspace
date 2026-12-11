@@ -1118,6 +1118,14 @@ def issue_lease(*, task_id: str, session_id: str, agent: str, capabilities: list
                 not absolute_paths_equal(str(expected_path), lease_paths[0]) or hours > 1 or
                 capabilities != ['environment_write']):
             raise ValueError('report retention lease must match the exact task bindings')
+    elif include_children and record.get('task_type') == 'disk_scan_checkout_refresh':
+        approved = (r'${DATA_ROOT}/codex\worktrees\disk-scan-isolation\workspace',
+                    r'${DATA_ROOT}/codex\cache\staging\disk-scan-bootstrap\workspace')
+        if (len(paths) != 1 or not any(absolute_paths_equal(paths[0], item) for item in approved)
+                or Path(paths[0]).resolve() != Path(paths[0]).absolute()
+                or capabilities != ['environment_write'] or hours > 1
+                or agent != 'codex' or external or isolation.get('mode') != 'exact_paths'):
+            raise ValueError('disk scan checkout lease requires the exact approved checkout for at most one hour')
     elif include_children and record.get('task_type') == 'workspace_private_data_migration':
         private_value = manifest.get('runtime_roots', {}).get('workspace_private')
         if not isinstance(private_value, str) or not Path(private_value).is_absolute():

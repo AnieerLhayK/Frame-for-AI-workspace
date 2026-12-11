@@ -8,10 +8,46 @@ import stat
 import subprocess
 import sys
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 
 def run_git(command: list[str], cwd: Path | None = None, timeout: int = 180) -> subprocess.CompletedProcess[str]:
     return subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+
+
+@contextmanager
+def projection_cache_lock(staging: Path):
+    """Serialize use of a retained checkout, including after process failure."""
+    lock_path = staging / "publish.lock"
+    if any(_is_link(path) for path in (lock_path, *lock_path.parents)):
+        raise RuntimeError("registered publisher cache must not contain links")
+    staging.mkdir(parents=True, exist_ok=True)
+    with lock_path.open("a+b") as lock:
+        lock.seek(0)
+        try:
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as error:
+            raise RuntimeError("registered publisher cache is in use") from error
+        yield
+
+
+def reject_linked_payload(path: Path) -> None:
+    """Do not pass linked or redirected payload entries to a mutating Git command."""
+    pending = [path]
+    while pending:
+        parent = pending.pop()
+        for entry in parent.iterdir():
+            if parent == path and entry.name == ".git":
+                continue
+            if _is_link(entry):
+                raise RuntimeError("registered projection cache contains a linked payload")
+            if entry.is_dir():
+                pending.append(entry)
 
 
 def _is_link(path: Path) -> bool:
@@ -89,7 +125,7 @@ def prepare_staging(staging: Path, remote_url: str, branch: str = "main") -> Non
             raise RuntimeError(result.stderr.strip() or f"failed: {' '.join(command)}")
 
 
-def prepare_initializable_staging(staging: Path, remote_url: str, verify_baseline, branch: str = "main") -> None:
+def prepare_initializable_staging(staging: Path, remote_url: str, verify_baseline, branch: str = "main") -> str | None:
     """Opt-in bootstrap after publisher authorization; reject unknown remote contents.
 
     Existing publishers retain prepare_staging's behavior. The caller verifies the
@@ -102,23 +138,42 @@ def prepare_initializable_staging(staging: Path, remote_url: str, verify_baselin
     metadata = path / ".git"
     if _is_link(metadata) or (metadata.exists() and not metadata.is_dir()):
         raise RuntimeError("registered staging requires ordinary Git metadata")
+    if any(os.environ.get(key) for key in (
+        "GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE",
+        "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    )):
+        raise RuntimeError("registered staging cannot use Git storage overrides")
+    if any(_is_link(metadata / name) for name in ("objects", "refs", "logs", "index", "config", "HEAD", "shallow")):
+        raise RuntimeError("registered staging contains linked Git metadata")
     if (path / ".git").exists():
         remote = run_git(["git", "remote", "get-url", "origin"], path)
         if remote.returncode or remote.stdout.strip() != remote_url:
             raise RuntimeError("staging origin does not match registered remote")
     elif path.exists() and any(path.iterdir()):
         raise RuntimeError("registered staging is not empty")
-    refs = run_git(["git", "ls-remote", remote_url])
-    if refs.returncode:
-        raise RuntimeError(refs.stderr.strip() or "remote inspection failed")
-    empty = not refs.stdout.strip()
-    if not empty and not any(line.split()[-1] == f"refs/heads/{branch}" for line in refs.stdout.splitlines() if line.split()):
-        raise RuntimeError("nonempty remote has no expected branch; audit required")
-    if not (path / ".git").exists():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        result = run_git(["git", "clone", remote_url, str(path)], timeout=240)
+    def checked(*args: str, cwd: Path | None = path) -> subprocess.CompletedProcess[str]:
+        result = run_git(["git", *args], cwd)
         if result.returncode:
-            raise RuntimeError(result.stderr.strip() or "git clone failed")
+            raise RuntimeError(result.stderr.strip() or f"git {args[0]} failed")
+        return result
+
+    if not metadata.exists():
+        path.mkdir(parents=True, exist_ok=True)
+        checked("init", "--initial-branch", branch)
+        checked("remote", "add", "origin", remote_url)
+        # Keep commits and trees locally; generated files come from Workspace.
+        checked("config", "remote.origin.promisor", "true")
+        checked("config", "remote.origin.partialclonefilter", "blob:none")
+    if (Path(checked("rev-parse", "--show-toplevel").stdout.strip()).resolve() != path
+            or Path(checked("rev-parse", "--absolute-git-dir").stdout.strip()).resolve() != metadata
+            or Path(checked("rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip()).resolve() != metadata):
+        raise RuntimeError("effective Git checkout or metadata escapes registered staging")
+    if checked("remote", "get-url", "--push", "--all", "origin").stdout.splitlines() != [remote_url]:
+        raise RuntimeError("staging push URL does not match registered remote")
+    refs = checked("ls-remote", remote_url)
+    empty = not refs.stdout.strip()
+    if not empty and not any(line.split()[-1:] == [f"refs/heads/{branch}"] for line in refs.stdout.splitlines()):
+        raise RuntimeError("nonempty remote has no expected branch; audit required")
     if empty:
         head = run_git(["git", "rev-parse", "--verify", "HEAD"], path)
         if head.returncode == 0 or any(item.name != ".git" for item in path.iterdir()):
@@ -126,21 +181,26 @@ def prepare_initializable_staging(staging: Path, remote_url: str, verify_baselin
         result = run_git(["git", "symbolic-ref", "HEAD", f"refs/heads/{branch}"], path)
         if result.returncode:
             raise RuntimeError(result.stderr.strip() or "empty branch initialization failed")
-        return
-    fetched = run_git(["git", "fetch", "origin", branch], path)
-    if fetched.returncode:
-        raise RuntimeError(fetched.stderr.strip() or "baseline fetch failed")
-    verify_baseline(path, f"origin/{branch}")
-    # Avoid a second fetch between baseline verification and reset.
-    for command in (
-        ["git", "checkout", "-B", branch, f"origin/{branch}"],
-        ["git", "reset", "--hard", f"origin/{branch}"],
-        ["git", "clean", "-fdx"],
-        ["git", "rm", "-r", "--ignore-unmatch", "."],
-    ):
-        result = run_git(command, path)
-        if result.returncode:
-            raise RuntimeError(result.stderr.strip() or f"failed: {' '.join(command)}")
+        return None
+    reject_linked_payload(path)
+    if any(item.name != ".git" for item in path.iterdir()):
+        if checked("status", "--porcelain", "--untracked-files=all", "--ignored").stdout.strip():
+            raise RuntimeError("cached projection checkout has changes; preserve it for review")
+    ref = f"refs/remotes/origin/{branch}"
+    remote_head = next(line.split()[0] for line in refs.stdout.splitlines()
+                       if line.split()[-1:] == [f"refs/heads/{branch}"])
+    cached = run_git(["git", "rev-parse", "--verify", ref], path)
+    if cached.returncode or cached.stdout.strip() != remote_head:
+        checked("fetch", "--depth=1", "--filter=blob:none", "--no-tags", "origin",
+                f"+refs/heads/{branch}:{ref}")
+    if checked("rev-parse", "--verify", ref).stdout.strip() != remote_head:
+        raise RuntimeError("remote changed during baseline preparation; retry publication")
+    verify_baseline(path, remote_head)
+    checked("rm", "-rf", "--ignore-unmatch", ".")
+    checked("read-tree", "--empty")
+    checked("symbolic-ref", "HEAD", f"refs/heads/{branch}")
+    checked("update-ref", f"refs/heads/{branch}", remote_head)
+    return remote_head
 
 
 def commit_and_push(staging: Path, message: str, branch: str = "main") -> None:
@@ -151,6 +211,15 @@ def commit_and_push(staging: Path, message: str, branch: str = "main") -> None:
     result = run_git(["git", "push", "origin", branch], path, timeout=240)
     if result.returncode:
         raise RuntimeError(result.stderr.strip() or "git push failed")
+
+
+def clear_verified_export(staging: Path) -> None:
+    """Clear a verified, generated dry-run tree while retaining Git objects."""
+    reject_linked_payload(staging)
+    for args in (["add", "-f", "-A"], ["rm", "-rf", "--ignore-unmatch", "."]):
+        result = run_git(["git", *args], staging)
+        if result.returncode:
+            raise RuntimeError(result.stderr.strip() or f"git {args[0]} failed")
 
 
 def commit_changes(staging: Path, message: str) -> None:

@@ -21,17 +21,30 @@ def result(stdout="", code=0):
     return subprocess.CompletedProcess([], code, stdout=stdout, stderr="failure" if code else "")
 
 
+def cache_git_result(command, cwd, *, refs="", head=""):
+    if command[1] == "init":
+        (cwd / ".git").mkdir()
+    if command[1:3] == ["remote", "get-url"]:
+        return result("registered\n")
+    if command[1] == "ls-remote":
+        return result(refs)
+    if command[1] == "rev-parse":
+        if "--show-toplevel" in command:
+            return result(str(cwd))
+        if "--absolute-git-dir" in command or "--git-common-dir" in command:
+            return result(str(cwd / ".git"))
+        if "--verify" in command:
+            return result(head, code=0 if head else 1)
+    return result()
+
+
 def test_empty_remote_initialization_without_workspace_history(monkeypatch, tmp_path):
     calls = []
     staging = tmp_path / "repo"
 
     def git(command, cwd=None, **kwargs):
         calls.append(command)
-        if command[1] == "clone":
-            (staging / ".git").mkdir(parents=True)
-        if command[1:3] == ["rev-parse", "--verify"]:
-            return result(code=1)
-        return result()
+        return cache_git_result(command, cwd)
 
     monkeypatch.setattr(sync, "run_git", git)
     sync.prepare_initializable_staging(staging, "registered", lambda *_: pytest.fail("empty baseline"))
@@ -42,14 +55,14 @@ def test_empty_remote_initialization_without_workspace_history(monkeypatch, tmp_
 def test_remote_inspection_failure_is_not_empty(monkeypatch, tmp_path):
     calls = []
 
-    def git(command, *args, **kwargs):
+    def git(command, cwd=None, **kwargs):
         calls.append(command)
-        return result(code=1)
+        return result(code=1) if command[1] == "ls-remote" else cache_git_result(command, cwd)
 
     monkeypatch.setattr(sync, "run_git", git)
     with pytest.raises(RuntimeError, match="failure"):
         sync.prepare_initializable_staging(tmp_path / "repo", "registered", lambda *_: None)
-    assert len(calls) == 1
+    assert not any(command[1] in {"fetch", "rm", "update-ref"} for command in calls)
 
 
 def test_wrong_existing_origin_never_repointed(monkeypatch, tmp_path):
@@ -69,13 +82,9 @@ def test_wrong_existing_origin_never_repointed(monkeypatch, tmp_path):
 def test_nonempty_unknown_remote_stops_before_reset(monkeypatch, tmp_path):
     calls = []
 
-    def git(command, *args, **kwargs):
+    def git(command, cwd=None, **kwargs):
         calls.append(command)
-        if command[1] == "ls-remote":
-            return result("abc\trefs/heads/main\n")
-        if command[1] == "clone":
-            (tmp_path / "repo" / ".git").mkdir(parents=True)
-        return result()
+        return cache_git_result(command, cwd, refs="abc\trefs/heads/main\n", head="abc")
 
     monkeypatch.setattr(sync, "run_git", git)
 
@@ -88,7 +97,8 @@ def test_nonempty_unknown_remote_stops_before_reset(monkeypatch, tmp_path):
 
 
 def test_nonempty_remote_requires_main(monkeypatch, tmp_path):
-    monkeypatch.setattr(sync, "run_git", lambda *a, **kw: result("abc\trefs/heads/other\n"))
+    monkeypatch.setattr(sync, "run_git", lambda command, cwd=None: cache_git_result(
+        command, cwd, refs="abc\trefs/heads/other\n"))
     with pytest.raises(RuntimeError, match="expected branch"):
         sync.prepare_initializable_staging(tmp_path / "repo", "registered", lambda *_: None)
 
@@ -97,17 +107,14 @@ def test_recognized_baseline_verified_before_reset(monkeypatch, tmp_path):
     calls = []
     (tmp_path / ".git").mkdir()
 
-    def git(command, *args, **kwargs):
+    def git(command, cwd=None, **kwargs):
         calls.append(command)
-        if command[1:3] == ["remote", "get-url"]:
-            return result("registered")
-        if command[1] == "ls-remote":
-            return result("abc\trefs/heads/main\n")
-        return result()
+        return cache_git_result(command, cwd, refs="abc\trefs/heads/main\n", head="abc")
 
     monkeypatch.setattr(sync, "run_git", git)
     sync.prepare_initializable_staging(tmp_path, "registered", lambda *_: calls.append(["verified"]))
-    assert calls.index(["verified"]) < calls.index(["git", "reset", "--hard", "origin/main"])
+    assert calls.index(["verified"]) < calls.index(["git", "rm", "-rf", "--ignore-unmatch", "."])
+    assert not any(command[1:2] == ["fetch"] for command in calls)
 
 
 def test_remote_provenance_rejects_private_fields(monkeypatch, tmp_path, package_source):
