@@ -309,3 +309,100 @@ agents:
       reviewed_at: "2026-11-18T16:58:52+08:00"
       expires_at: null
     active_lease_refs: []
+
+  antigravity-app:
+    id: antigravity-app
+    display_name: Google Antigravity App
+    aliases: []
+    identity_kind: agent
+    host: {id: antigravity, kind: desktop_app}
+    status: active
+    registration_type: permanent
+    role: consumer
+    trust_source: user_approved
+    capabilities: {inherit_role: false, allow: [read]}
+    path_scopes: ["reports/agent-requests/**"]
+    platforms: []
+    skill_access: {mode: none, platforms: []}
+    storage:
+      boundary: external
+      data_root: unconfirmed
+      cache_root: unconfirmed
+    session_store: {mode: platform_managed, boundary: external}
+    lifecycle: {owner: user, reviewed_at: "2026-12-12T12:15:00+08:00", expires_at: null}
+    unresolved:
+      - Native App write mediation awaits product-level verification.
+    active_lease_refs: []
+
+  antigravity-ide:
+    id: antigravity-ide
+    display_name: Google Antigravity IDE
+    aliases: []
+    identity_kind: agent
+    host: {id: antigravity-ide, kind: ide}
+    status: active
+    registration_type: permanent
+    role: consumer
+    trust_source: user_approved
+    capabilities: {inherit_role: false, allow: [read]}
+    path_scopes: ["reports/agent-requests/**"]
+    platforms: []
+    skill_access: {mode: none, platforms: []}
+    storage:
+      boundary: external
+      data_root: unconfirmed
+      cache_root: unconfirmed
+      extensions_root: ${DATA_ROOT}/antigravity/ide/extensions
+    session_store: {mode: platform_managed, boundary: external}
+    lifecycle: {owner: user, reviewed_at: "2026-12-12T12:15:00+08:00", expires_at: null}
+    unresolved:
+      - The IDE extension store is migrated. Native agent write mediation awaits product-level verification.
+    active_lease_refs: []
+
+  antigravity-vscode:
+    id: antigravity-vscode
+    display_name: Google Antigravity for VS Code
+    aliases: []
+    identity_kind: agent
+    host: {id: vscode, kind: ide_extension}
+    status: active
+    registration_type: permanent
+    role: consumer
+    trust_source: user_approved
+    capabilities: {inherit_role: false, allow: [read]}
+    path_scopes: ["reports/agent-requests/**"]
+    platforms: []
+    skill_access: {mode: none, platforms: []}
+    storage:
+      boundary: external
+      data_root: unconfirmed
+      cache_root: unconfirmed
+    session_store: {mode: platform_managed, boundary: external}
+    lifecycle: {owner: user, reviewed_at: "2026-12-12T12:15:00+08:00", expires_at: null}
+    unresolved:
+      - The Google Antigravity extension runs in VS Code. Extension-origin write mediation awaits verification.
+    active_lease_refs: []
+
+  antigravity-cli:
+    id: antigravity-cli
+    display_name: Google Antigravity CLI
+    aliases: []
+    identity_kind: agent
+    host: {id: antigravity-cli, kind: cli}
+    status: active
+    registration_type: permanent
+    role: consumer
+    trust_source: user_approved
+    capabilities: {inherit_role: false, allow: [read]}
+    path_scopes: ["reports/agent-requests/**"]
+    platforms: []
+    skill_access: {mode: none, platforms: []}
+    storage:
+      boundary: external
+      data_root: unconfirmed
+      cache_root: unconfirmed
+    session_store: {mode: platform_managed, boundary: external}
+    lifecycle: {owner: user, reviewed_at: "2026-12-12T12:15:00+08:00", expires_at: null}
+    unresolved:
+      - The restricted CLI passed the TASK and caller checks. An ordinary-token copy could write directly in the isolated test.
+    active_lease_refs: []
