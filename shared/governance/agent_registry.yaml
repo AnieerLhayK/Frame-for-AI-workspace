@@ -318,20 +318,21 @@ agents:
     host: {id: antigravity, kind: desktop_app}
     status: active
     registration_type: permanent
-    role: consumer
+    role: structural_maintainer
     trust_source: user_approved
-    capabilities: {inherit_role: false, allow: [read]}
-    path_scopes: ["reports/agent-requests/**"]
+    capabilities: {inherit_role: true, allow: []}
+    path_scopes: ["**"]
     platforms: []
     skill_access: {mode: none, platforms: []}
     storage:
       boundary: external
-      data_root: unconfirmed
-      cache_root: unconfirmed
+      data_root: "${DATA_ROOT}/antigravity/home"
+      cache_root: "${DATA_ROOT}/antigravity/roaming/Cache"
     session_store: {mode: platform_managed, boundary: external}
-    lifecycle: {owner: user, reviewed_at: "2026-12-12T12:15:00+08:00", expires_at: null}
+    lifecycle: {owner: user, reviewed_at: "2026-12-13T20:30:00+08:00", expires_at: null}
     unresolved:
-      - Native App write mediation awaits product-level verification.
+      - Native App tools are bounded by the Antigravity host sandbox and reviewed by Workspace CLI checks (TASK, workflow check, merge) at commit and integration; scripts/workspace/governance/antigravity_writer.py remains available as an optional restricted-launch loopback guardrail.
+      - ${USER_HOME}/.gemini/antigravity and ${USER_HOME}/AppData/Roaming/Antigravity are NTFS Junctions to ${DATA_ROOT}/antigravity/home and ${DATA_ROOT}/antigravity/roaming.
     active_lease_refs: []
 
   antigravity-ide:
@@ -342,21 +343,21 @@ agents:
     host: {id: antigravity-ide, kind: ide}
     status: active
     registration_type: permanent
-    role: consumer
+    role: structural_maintainer
     trust_source: user_approved
-    capabilities: {inherit_role: false, allow: [read]}
-    path_scopes: ["reports/agent-requests/**"]
+    capabilities: {inherit_role: true, allow: []}
+    path_scopes: ["**"]
     platforms: []
     skill_access: {mode: none, platforms: []}
     storage:
       boundary: external
-      data_root: unconfirmed
-      cache_root: unconfirmed
-      extensions_root: ${DATA_ROOT}/antigravity/ide/extensions
+      data_root: "${DATA_ROOT}/antigravity/home"
+      cache_root: "${DATA_ROOT}/antigravity/roaming/Cache"
+      extensions_root: "${DATA_ROOT}/antigravity/ide/extensions"
     session_store: {mode: platform_managed, boundary: external}
-    lifecycle: {owner: user, reviewed_at: "2026-12-12T12:15:00+08:00", expires_at: null}
+    lifecycle: {owner: user, reviewed_at: "2026-12-13T20:30:00+08:00", expires_at: null}
     unresolved:
-      - The IDE extension store is migrated. Native agent write mediation awaits product-level verification.
+      - The IDE extension store and home/roaming roots are migrated to ${DATA_ROOT}/antigravity. Native IDE writes are bounded by the host sandbox and reviewed by Workspace CLI checks at commit and integration.
     active_lease_refs: []
 
   antigravity-vscode:
@@ -367,20 +368,20 @@ agents:
     host: {id: vscode, kind: ide_extension}
     status: active
     registration_type: permanent
-    role: consumer
+    role: structural_maintainer
     trust_source: user_approved
-    capabilities: {inherit_role: false, allow: [read]}
-    path_scopes: ["reports/agent-requests/**"]
+    capabilities: {inherit_role: true, allow: []}
+    path_scopes: ["**"]
     platforms: []
     skill_access: {mode: none, platforms: []}
     storage:
       boundary: external
-      data_root: unconfirmed
-      cache_root: unconfirmed
+      data_root: "${DATA_ROOT}/antigravity/home"
+      cache_root: "${DATA_ROOT}/antigravity/home/cache"
     session_store: {mode: platform_managed, boundary: external}
-    lifecycle: {owner: user, reviewed_at: "2026-12-12T12:15:00+08:00", expires_at: null}
+    lifecycle: {owner: user, reviewed_at: "2026-12-13T20:30:00+08:00", expires_at: null}
     unresolved:
-      - The Google Antigravity extension runs in VS Code. Extension-origin write mediation awaits verification.
+      - The Google Antigravity extension runs in VS Code sharing ${DATA_ROOT}/antigravity/home. Workspace writes are reviewed by Workspace CLI checks at commit and integration.
     active_lease_refs: []
 
   antigravity-cli:
@@ -391,18 +392,18 @@ agents:
     host: {id: antigravity-cli, kind: cli}
     status: active
     registration_type: permanent
-    role: consumer
+    role: structural_maintainer
     trust_source: user_approved
-    capabilities: {inherit_role: false, allow: [read]}
-    path_scopes: ["reports/agent-requests/**"]
+    capabilities: {inherit_role: true, allow: []}
+    path_scopes: ["**"]
     platforms: []
     skill_access: {mode: none, platforms: []}
     storage:
       boundary: external
-      data_root: unconfirmed
-      cache_root: unconfirmed
+      data_root: "${DATA_ROOT}/antigravity/home"
+      cache_root: "${DATA_ROOT}/antigravity/home/cache"
     session_store: {mode: platform_managed, boundary: external}
-    lifecycle: {owner: user, reviewed_at: "2026-12-12T12:15:00+08:00", expires_at: null}
+    lifecycle: {owner: user, reviewed_at: "2026-12-13T20:30:00+08:00", expires_at: null}
     unresolved:
-      - The restricted CLI passed the TASK and caller checks. An ordinary-token copy could write directly in the isolated test.
+      - CLI Workspace writes are reviewed by Workspace CLI checks at commit and integration. An ordinary-token copy has no OS-level write isolation; restricted launches may bind scripts/workspace/governance/antigravity_writer.py.
     active_lease_refs: []

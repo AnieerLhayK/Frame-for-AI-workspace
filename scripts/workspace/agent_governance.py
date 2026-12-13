@@ -1839,6 +1839,10 @@ def check_access(
             and lease_branch == actual_branch
             and lease_worktree
             and absolute_path_relative_to(str(WORKSPACE_ROOT), lease_worktree) == ""
+            and lease_allows(
+                policy, registry, lease, agent=resolved["agent"],
+                capability=target["required_capability"], target=target,
+            )[0]
         )
         comparable_path = target["workspace_relative"] or target["path"]
         integration_allowed = (
