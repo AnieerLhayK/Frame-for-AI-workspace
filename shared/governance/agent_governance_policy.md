@@ -21,8 +21,9 @@ edit workspace structure, or change a platform projection.
 The ordered machine-readable form is `shared/governance/agent_governance.yaml`.
 Core controls match before ordinary directories, including nested instruction files.
 Mixed files stay protected; unclassified paths require structural authority.
-Claude does not issue leases or review structural change requests. Delivery
-approval is separate from editing authority; use the Git integration policy.
+Claude does not issue leases, review structural change requests, or perform
+delivery/publication. Delivery approval is separate from editing authority; use
+the Git integration policy.
 
 All runtime adapters use the shared authorization interface. In-workspace active
 agents with `record_write` and existing `PROJECT_CONTEXT/todo` write authority may
@@ -85,7 +86,8 @@ Agent Registration Contract
 | Agent class | Default agents | Allowed durable effects |
 | --- | --- | --- |
 | Structural maintainer | Codex, DeepSeek Harness, DeepSeek Harness CLI, Google Antigravity (App, IDE, VS Code, CLI) | Records, source, core governance and reviewed platform deployment |
-| Development maintainer | Claude Code | Ordinary source and records, reviewed delivery through registered publishers |
+| Development maintainer | (reserved role) | Ordinary source and records, reviewed delivery through registered publishers |
+| Basic developer | Claude Code | Scoped development source (`packages/**`, `skills/**`, `external-skills/**`) and task/proposal records only; no delivery, push, or publication |
 | Record producer | Hermes, OpenCode | Scoped diagnosis, handoff, agent report, and change request records |
 | Consumer | Unregistered agents | Read, temporary invocation, and change requests only |
 

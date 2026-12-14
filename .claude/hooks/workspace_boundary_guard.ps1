@@ -129,12 +129,17 @@ if ($toolName -eq "Bash") {
     if (-not $simpleRead -and -not $startOwnTask) {
         Resolve-SessionTask $command
     }
-    if ($command -match '(?i)\bgit(?:\s+-C\s+(?:"[^"]+"|''[^'']+''|\S+))?\s+(?:merge|push)\b') {
-        Push-Location $projectRoot
-        try {
-            & python -m scripts.workspace.merge_safety main --head dev --agent claude --record-id $env:WORKSPACE_TASK_RECORD --for-push | Out-Null
-            if ($LASTEXITCODE -ne 0) { Deny "Blocked: delivery preflight failed; obtain current review and governance approval when required." }
-        } finally { Pop-Location }
+    if ($command -match '(?i)\bgit(?:\s+-C\s+(?:"[^"]+"|''[^'']+''|\S+))?\s+(?:merge|push|rebase)\b') {
+        Deny "Blocked: Claude (basic_developer) does not have delivery authority for git merge, push, or rebase."
+    }
+    if ($command -match '(?i)\bgit(?:\s+-C\s+(?:"[^"]+"|''[^'']+''|\S+))?\s+(?:reset\s+--hard|(?:checkout|switch)\s+main\b)') {
+        Deny "Blocked: Claude (basic_developer) cannot hard-reset history or switch to main."
+    }
+    if ($command -match '(?i)\bworkspace\s+(?:merge\b|agent\s+lease\b)') {
+        Deny "Blocked: Claude (basic_developer) cannot run workspace merge or lease commands."
+    }
+    if ($command -match '(?i)(?:scripts[\\/](?:publishing|platform)[\\/]|scripts\.(?:publishing|platform)\.)') {
+        Deny "Blocked: Claude (basic_developer) cannot invoke publishing or platform projection scripts."
     }
     $mutating = "(?i)(?:^|[;&|]\s*)(?:mkdir|md|rmdir|rm|del|erase|copy|cp|move|mv|new-item|remove-item|move-item|copy-item|set-content|add-content|out-file)\b|\b(?:set-content|add-content|out-file|writealltext|appendalltext)\b"
     if ($command -match $mutating) {

@@ -2334,7 +2334,7 @@ def create_request(
         "  - Add the missing registration, failure output, or task evidence here.",
         "- Proposed validation:",
         "  - Resolve the exact task and run its routed validation.",
-        "- Structural reviewer: codex | claude | user",
+        "- Structural reviewer: codex | user",
         "- Decision: pending",
         "- Decision notes:",
         "",

@@ -1,17 +1,14 @@
-"""Claude's session-to-TASK adapter and finite post-finalization shell gate."""
+"""Claude's session-to-TASK adapter for basic_developer shell gates."""
 from __future__ import annotations
 
 import argparse
 import base64
 import json
 import os
-import re
 import shlex
-from pathlib import Path
 
 from scripts.workspace import task_records
 from scripts.workspace.agent_governance import require_task_actor
-from scripts.workspace.merge_safety import audit_worktree_scope, git
 
 
 def session_record(session_id: str, explicit: str | None = None) -> str:
@@ -24,8 +21,8 @@ def session_record(session_id: str, explicit: str | None = None) -> str:
         candidates = [r for r in task_records.records()
                       if r.get("owner", {}).get("agent") == "claude"
                       and r.get("owner", {}).get("session_id") == session_id
-                      and r.get("status") in {"in_progress", "successful"}]
-        candidates.sort(key=lambda r: (r["status"] == "in_progress", r["started_at"], r["task_id"]), reverse=True)
+                      and r.get("status") == "in_progress"]
+        candidates.sort(key=lambda r: (r["started_at"], r["task_id"]), reverse=True)
     if not candidates:
         raise ValueError("start an owned Claude TASK with --owner-session matching this session")
     record = candidates[0]
@@ -39,36 +36,10 @@ def check_shell(record_id: str, command: str) -> None:
     _, record = task_records.read_record(record_id)
     words = [part.strip('\"\'') for part in shlex.split(command, posix=False)]
     if words[:2] == ["git", "-C"]:
-        if len(words) < 4 or words[3:] != ["merge", "--ff-only", "dev"]:
-            raise ValueError("git -C delivery is limited to main-worktree ff-only integration")
-        requested = str(Path(words[2]).resolve()).casefold()
-        registered = []
-        for block in git("worktree", "list", "--porcelain").split("\n\n"):
-            rows = block.splitlines()
-            if "branch refs/heads/main" in rows:
-                registered.extend(str(Path(row.removeprefix("worktree ")).resolve()).casefold()
-                                  for row in rows if row.startswith("worktree "))
-        if requested not in registered:
-            raise ValueError("integration target is not a registered main worktree")
-        if git("-C", words[2], "status", "--porcelain"):
-            raise ValueError("main integration worktree must be clean")
-        words = ["git", *words[3:]]
-    if record.get("status") == "in_progress":
-        require_task_actor(record_id, "claude", "workspace_write")
-        return
-    # Shell interpreters and compounds are not audit actions. Inspect the
-    # actual tree too: naming an audit command cannot authorize source edits.
-    if re.search(r"[;&|<>`\r\n]", command):
-        raise ValueError("finalized TASK permits only a single audit-close command")
-    git_action = len(words) > 1 and words[0] == "git" and words[1] in {"add", "commit", "merge", "push"}
-    fetch = words == ["git", "fetch", "origin"]
-    preflight = (words[:3] == ["workspace", "merge", "main"]
-                 and "--record-id" in words and words[words.index("--record-id") + 1:] == [record_id])
-    review = (words[:3] == ["workspace", "records", "note-merge-review"]
-              and len(words) > 3 and words[3] == record_id and "--audit-close" in words)
-    if not git_action and not review and not fetch and not preflight:
-        raise ValueError("finalized TASK permits only audit staging, commit, review, preflight, fetch, merge and push")
-    audit_worktree_scope(record_id, allow_integrated=words[:2] == ["git", "push"] or fetch)
+        raise ValueError("Claude (basic_developer) cannot run git -C cross-worktree delivery commands")
+    if record.get("status") != "in_progress":
+        raise ValueError("Claude (basic_developer) requires an active in_progress TASK; delivery and audit-close belong to structural maintainers")
+    require_task_actor(record_id, "claude", "workspace_write")
 
 
 def main() -> int:

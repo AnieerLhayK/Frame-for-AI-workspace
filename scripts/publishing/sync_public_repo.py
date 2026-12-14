@@ -29,12 +29,12 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scripts.workspace.runtime import WORKSPACE_ROOT
+from scripts.workspace.runtime import WORKSPACE_ROOT, staging_root
 from scripts.publishing.workspace_state import workspace_clean_for_record
 from scripts.publishing import registered_repo_sync
 PUBLISHER_ID = "frame_for_ai_workspace"
 PUBLISHER_SCRIPT = "scripts/publishing/sync_public_repo.py"
-DEFAULT_STAGING_ROOT = Path(r"${DATA_ROOT}/codex\cache\staging")
+DEFAULT_STAGING_ROOT = staging_root()
 STAGING_DIR = os.environ.get(
     "PUBLIC_STAGING_DIR",
     str(DEFAULT_STAGING_ROOT / "Frame-for-AI-workspace"),

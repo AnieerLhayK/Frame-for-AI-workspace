@@ -146,18 +146,23 @@ limited existing exception; ordinary source writes on main remain denied.
 
 ## Development delivery and governance approval
 
-Codex maintains core governance. Claude may edit ordinary source and independently
-deliver a fully reviewed ordinary batch. The shared path classifier determines
-whether a batch includes core governance, including deleted and renamed paths.
-Mixed batches remain whole; do not cherry-pick around governance.
+Codex maintains core governance. Claude Code is registered as a
+`basic_developer` without `delivery` authority: it may edit scoped development
+source and create local commits on `dev`, but it cannot integrate `main`, push
+to remotes, or invoke managed public publishers. A `development_maintainer`
+(when registered) may edit ordinary source and independently deliver a fully
+reviewed ordinary batch. The shared path classifier determines whether a batch
+includes core governance, including deleted and renamed paths. Mixed batches
+remain whole; do not cherry-pick around governance.
 
-Claude may deliver a governance batch only after Codex or the user explicitly
-approves the exact reviewed source and target. Record approval in the existing
-merge review note using `--governance-approver codex --approver-record-id <Codex-TASK>
---approval-evidence <review-reference>`, or `--governance-approver user
---approval-evidence <explicit-user-instruction-reference>`. A Codex approval needs
-an active Codex-owned TASK; Claude cannot issue it. User evidence must point to
-an actual explicit instruction, not the standing ordinary-delivery permission.
+A `development_maintainer` may deliver a governance batch only after Codex or
+the user explicitly approves the exact reviewed source and target. Record
+approval in the existing merge review note using `--governance-approver codex
+--approver-record-id <Codex-TASK> --approval-evidence <review-reference>`, or
+`--governance-approver user --approval-evidence <explicit-user-instruction-reference>`.
+A Codex approval needs an active Codex-owned TASK; non-approvers cannot issue
+it. User evidence must point to an actual explicit instruction, not the standing
+ordinary-delivery permission.
 
 Approval covers integration and registered publication only. It never permits
 Claude to edit controls. Changed source or target commits invalidate it; the

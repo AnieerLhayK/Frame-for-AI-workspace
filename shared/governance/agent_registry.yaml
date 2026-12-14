@@ -70,13 +70,18 @@ agents:
       kind: cli_and_ide_extension
     status: active
     registration_type: permanent
-    role: development_maintainer
+    role: basic_developer
     trust_source: user_approved
     capabilities:
       inherit_role: true
       allow: []
     path_scopes:
-      - "**"
+      - packages/**
+      - skills/**
+      - external-skills/**
+      - PROJECT_CONTEXT/tasks/records/**
+      - PROJECT_CONTEXT/tasks/ledger/**
+      - reports/agent-requests/**
     platforms:
       - id: claude
         manifest_ref: platform_roots.claude
@@ -94,7 +99,7 @@ agents:
       boundary: external
     lifecycle:
       owner: user
-      reviewed_at: "2026-06-20T18:30:00+08:00"
+      reviewed_at: "2026-12-14T13:45:00+08:00"
       expires_at: null
     active_lease_refs: []
 
@@ -322,8 +327,13 @@ agents:
     trust_source: user_approved
     capabilities: {inherit_role: true, allow: []}
     path_scopes: ["**"]
-    platforms: []
-    skill_access: {mode: none, platforms: []}
+    platforms:
+      - id: antigravity
+        manifest_ref: platform_roots.antigravity
+    skill_access:
+      mode: manifest_exposures
+      platforms:
+        - antigravity
     storage:
       boundary: external
       data_root: "${DATA_ROOT}/antigravity/home"
@@ -347,8 +357,13 @@ agents:
     trust_source: user_approved
     capabilities: {inherit_role: true, allow: []}
     path_scopes: ["**"]
-    platforms: []
-    skill_access: {mode: none, platforms: []}
+    platforms:
+      - id: antigravity
+        manifest_ref: platform_roots.antigravity
+    skill_access:
+      mode: manifest_exposures
+      platforms:
+        - antigravity
     storage:
       boundary: external
       data_root: "${DATA_ROOT}/antigravity/home"
@@ -372,8 +387,13 @@ agents:
     trust_source: user_approved
     capabilities: {inherit_role: true, allow: []}
     path_scopes: ["**"]
-    platforms: []
-    skill_access: {mode: none, platforms: []}
+    platforms:
+      - id: antigravity
+        manifest_ref: platform_roots.antigravity
+    skill_access:
+      mode: manifest_exposures
+      platforms:
+        - antigravity
     storage:
       boundary: external
       data_root: "${DATA_ROOT}/antigravity/home"
@@ -396,8 +416,13 @@ agents:
     trust_source: user_approved
     capabilities: {inherit_role: true, allow: []}
     path_scopes: ["**"]
-    platforms: []
-    skill_access: {mode: none, platforms: []}
+    platforms:
+      - id: antigravity
+        manifest_ref: platform_roots.antigravity
+    skill_access:
+      mode: manifest_exposures
+      platforms:
+        - antigravity
     storage:
       boundary: external
       data_root: "${DATA_ROOT}/antigravity/home"

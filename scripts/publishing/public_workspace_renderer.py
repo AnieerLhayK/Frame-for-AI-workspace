@@ -63,7 +63,7 @@ def generate_public_manifest(source_manifest: Path) -> str:
     )
     data["platform_roots"] = {
         "codex": "${DATA_ROOT}/codex/skills",
-        "claude": "${WORKSPACE_ROOT}/.claude/skills",
+        "claude": "${USER_HOME}/.claude/skills",
         "opencode": "${USER_HOME}/.config/opencode/skills",
         "hermes": "${DATA_ROOT}/hermes/skills",
     }

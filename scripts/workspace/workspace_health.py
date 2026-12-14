@@ -400,7 +400,7 @@ def check_platform_agent_guards(
         ("deepseek-harness-cli", "structural_maintainer"),
         ("opencode", "record_producer"),
         ("codex", "structural_maintainer"),
-        ("claude", "development_maintainer"),
+        ("claude", "basic_developer"),
     ):
         entry = agents.get(agent_id, {})
         if entry.get("status") != "active" or entry.get("role") != role:
@@ -415,7 +415,7 @@ def check_platform_agent_guards(
     return CheckResult(
         "platform-agent-guards",
         "PASS",
-        "Codex and DeepSeek Harness/CLI are structural maintainers; Claude is a development maintainer; OpenCode is a registered record producer.",
+        "Codex and DeepSeek Harness/CLI are structural maintainers; Claude is a basic developer; OpenCode is a registered record producer.",
     )
 
 

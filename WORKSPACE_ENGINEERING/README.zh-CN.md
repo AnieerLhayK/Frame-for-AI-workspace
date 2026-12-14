@@ -46,6 +46,10 @@
 关于表达偏好、工程质量要求、阅读辅助与按需编辑流程的分层取舍及证据限制，见
 [`methods/human_facing_output_discipline.md`](methods/human_facing_output_discipline.md)。
 
+关于新 Agent 接入的分阶段工程流程（覆盖定位分类、存储与运行边界、最小权限登记、
+写护栏与技能/插件准入、受控验收晋升及持续治理），见
+[`methods/agent_onboarding_workflow.md`](methods/agent_onboarding_workflow.md)。
+
 ### 规划
 
 `proposals/` 存放尚未沉淀为稳定可复用方法的有限规划和评估。

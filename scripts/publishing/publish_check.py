@@ -228,7 +228,7 @@ def check_docs(root: Path) -> list[str]:
 
 def _telemetry_directory() -> tempfile.TemporaryDirectory:
     """Give each check its own telemetry, never restore over a live log."""
-    parent = os.environ.get("AI_TOOL_STAGING_DIR")
+    parent = os.environ.get("AI_TOOL_STAGING_DIR", "").strip() or None
     if not parent:
         manifest = Path(__file__).resolve().parents[2] / "workspace_manifest.yaml"
         if manifest.is_file():

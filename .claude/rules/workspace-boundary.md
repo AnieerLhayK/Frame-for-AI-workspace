@@ -1,20 +1,23 @@
 # Workspace Boundary
 
 This Claude project is a governed skill workspace, not a general business
-project container.
+project container. Claude Code operates here as a `basic_developer`: basic
+code development, testing, and task/proposal records only.
 
 - Resolve a registered task before broad discovery or modification.
 - Create a TASK owned by `claude` with `--owner-session` matching this session.
-  The hook discovers the newest active TASK for that session (or its successful
-  TASK during audit closure). `WORKSPACE_TASK_RECORD` is an optional prelaunch
-  selection; owner and session must still match. Hook errors show the session ID.
-  A Codex TASK cannot be borrowed for a Claude write.
-- Maintain ordinary source and records. Core governance, authorization, guards,
-  instruction entrypoints and publisher configuration belong to Codex.
-- For delivery, use `workspace workflow check` and the Git integration policy.
-  A governance batch requires Codex or explicit user approval bound to its exact
-  commits; this approval does not permit editing governance. Never self-issue a
-  Codex approval or replace a denied edit with a shell write.
+  The hook discovers the newest active TASK for that session.
+  `WORKSPACE_TASK_RECORD` is an optional prelaunch selection; owner and session
+  must still match. Hook errors show the session ID. A Codex or Antigravity
+  TASK cannot be borrowed for a Claude write.
+- Allowed source writes stay inside `packages/**`, `skills/**`, and
+  `external-skills/**` (plus scoped TASK/ledger/agent-request records). Core
+  governance, scripts, shared policies, platform projections, and documentation
+  belong to structural maintainers (Codex / Antigravity).
+- Claude Code does not have `delivery` authority: `git merge`, `git push`,
+  `git rebase`, `git reset --hard`, branch switching, lease issuance, and
+  public projection publishers are blocked. Hand completed work to a structural
+  maintainer for review, integration, and publication.
 - Do not create top-level business projects or agent-named directories.
 - CNN and `${SCRATCH_ROOT}` are external. Launch them with `claude-project cnn` or
   `claude-project ztemp`; changing directories inside this session is not a

@@ -53,6 +53,11 @@ See [`methods/human_facing_output_discipline.md`](methods/human_facing_output_di
 for choosing between expression preferences, engineering requirements,
 reader assistance, and optional editorial workflows, with evidence limits.
 
+See [`methods/agent_onboarding_workflow.md`](methods/agent_onboarding_workflow.md)
+for the staged multi-agent onboarding workflow covering positioning, storage
+boundaries, fail-closed registration, guardrails, plugin qualification, and
+promotion across Desktop, IDE, CLI, and office-only agents.
+
 ### Proposals
 
 `proposals/` contains bounded plans and evaluations that have not yet become
