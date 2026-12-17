@@ -8,8 +8,8 @@ the manifest and governance YAML.
 
 `workspace_manifest.yaml -> workspace.source_of_truth` is the source center.
 Make source changes there, never through a platform projection. Workspace-native
-standalone skills belong under `skills/<category>/`; reviewed external
-adaptations belong under `external-skills/<category>/`. Each root is indexed
+standalone skills belong under `skills/internal/<category>/`; reviewed external
+adaptations belong under `skills/external/<category>/`. Each root is indexed
 by `catalog.json`, and category registries own their skill records. Packages own
 local skill/tool records in `<package>/package_manifest.json`;
 `protocol_manifest.json` remains protocol-only. `workspace_manifest.yaml`
@@ -17,7 +17,7 @@ points to these roots and packages but does not list individual skills.
 Source paths are workspace-relative and do not encode platform ownership.
 
 Raw external skill repositories are research inputs outside this Git source.
-`external-skills/` is only the tracked, reviewed adaptation layer declared by
+`skills/external/` is only the tracked, reviewed adaptation layer declared by
 `external_roots.adapted_skills`. Add a raw skill source to
 `todo/external-skills.md` under the manifest's `runtime_roots.workspace_private`
 only after selecting it for evaluation
@@ -76,7 +76,7 @@ irreversibility; approving an explicitly described permanent deletion with its
 backup status accepts that recovery limit. Automated scans remain read-only over
 scanned targets. The only standing scheduled-deletion exception is the precise
 30-day disk-scan report-retention rule recorded in
-`skills/governance/disk-scan-reporter/references/cleanup.md`; it is limited to
+`skills/internal/governance/disk-scan-reporter/references/cleanup.md`; it is limited to
 generated report files below the manifest-resolved external reports directory,
 requires an active scoped TASK and lease, and explicitly accepts that expired
 historical reports are not recoverable.

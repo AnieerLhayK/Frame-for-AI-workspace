@@ -262,7 +262,11 @@ def audit_migration(
         "expected_sessions": 0, "valid_exports": 0,
     }
     paths_pass = all(item["new_exists"] for item in path_checks)
-    store_statuses = (claude["status"], opencode["status"])
+    store_statuses = (
+        (claude["status"], opencode["status"])
+        if "opencode" in migration
+        else (claude["status"],)
+    )
     if not paths_pass or "FAIL" in store_statuses:
         status = "FAIL"
     elif "NOT_RECORDED" in store_statuses:

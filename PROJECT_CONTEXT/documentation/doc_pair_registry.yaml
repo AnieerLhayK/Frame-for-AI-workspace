@@ -63,7 +63,7 @@ directories:
     companion_suffix: ".zh-CN.md"
     sync_level: "semantic"
     note: "Character-system package, distribution, and report READMEs with bilingual companions."
-  - path: "external-skills"
+  - path: "skills/external"
     pattern: "README.md"
     recursive: false
     companion_suffix: ".zh-CN.md"

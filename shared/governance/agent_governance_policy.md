@@ -87,14 +87,15 @@ Agent Registration Contract
 | --- | --- | --- |
 | Structural maintainer | Codex, DeepSeek Harness, DeepSeek Harness CLI, Google Antigravity (App, IDE, VS Code, CLI) | Records, source, core governance and reviewed platform deployment |
 | Development maintainer | (reserved role) | Ordinary source and records, reviewed delivery through registered publishers |
-| Basic developer | Claude Code | Scoped development source (`packages/**`, `skills/**`, `external-skills/**`) and task/proposal records only; no delivery, push, or publication |
-| Record producer | Hermes, OpenCode | Scoped diagnosis, handoff, agent report, and change request records |
-| Consumer | Unregistered agents | Read, temporary invocation, and change requests only |
+| Basic developer | Claude Code | Scoped development source (`packages/**`, `skills/**`) and task/proposal records only; no delivery, push, or publication |
+| Record producer | Hermes | Scoped diagnosis, handoff, agent report, and change request records |
+| Consumer | Doubao Desktop (bounded office/presentation); unregistered agents | Read, temporary invocation, and change requests only (Doubao has `inherit_role: false`, `allow: []`) |
 
 DeepSeek Harness and DeepSeek Harness CLI are registered as structural maintainers
-for ordinary source, records and reviewed delivery under the shared host guard.
-Core-governance edits and approvals remain Codex or explicit user authority, as
-required by AGENTS.md and the Git integration policy.
+for ordinary source, records and reviewed delivery, bounded by their selected
+host permission presets and Workspace CLI checks (`workspace-kit` host guard
+retired on 2026-11-13). Core-governance edits and approvals remain Codex or
+explicit user authority, as required by AGENTS.md and the Git integration policy.
 
 Agent identity does not replace a skill's own role and authority. For example,
 Hermes may invoke `style-doctor` and write a diagnosis in the declared runtime
@@ -146,9 +147,8 @@ is invoking it.
 
 ## Platform Adapters And Candidates
 
-Hermes and OpenCode retain the `record_producer` role. Hermes hooks and an
-OpenCode plugin plus project permissions enforce their registered workspace
-boundaries.
+Hermes retains the `record_producer` role, with Hermes hooks enforcing its
+registered workspace boundaries.
 
 DeepSeek Harness uses the official Desktop application with a fresh managed home.
 Its old independent Web/browser entry and workspace-pilot adapter are retired.
@@ -261,6 +261,12 @@ Validate a proposed lease before use:
 workspace agent lease validate <lease-file>
 ```
 
+Expired lease JSON files in the external lease store confer zero runtime
+authority once `expires_at` passes and are retained as read-only audit history
+by default. Periodic governance audits must verify that zero unintended active
+leases remain, and may archive or prune expired lease files only under an
+explicitly approved external cleanup task—never automatically during audits.
+
 `workspace agent lease issue` creates a lease after explicit user approval of
 the capability, exact paths, duration and purpose. Record the current session
 and the user's approval text in the command. The command checks the active
@@ -300,7 +306,7 @@ not grant capability or authorize a different action. No additional human
 registration or chat is needed. This exception does not grant automatic
 cleanup on a later scheduled run, except for the narrowly scoped 30-day
 disk-scan report-retention policy in
-`skills/governance/disk-scan-reporter/references/cleanup.md`. That exception
+`skills/internal/governance/disk-scan-reporter/references/cleanup.md`. That exception
 still requires the dedicated TASK route, active lease, exact report-root scope,
 strict generated-report filename checks and per-file authorization checks.
 

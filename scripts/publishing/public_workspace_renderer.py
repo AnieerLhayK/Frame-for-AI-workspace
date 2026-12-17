@@ -7,8 +7,8 @@ from scripts.publishing.readme_templates import load_template, render_template
 from scripts.publishing.publish_policy import scrub_content
 
 EXTENSION_LAYER_READMES: dict[str, str] = {
-    "skills": load_template("frame/skills.md"),
-    "external-skills": load_template("frame/external-skills.md"),
+    "skills/internal": load_template("frame/skills.md"),
+    "skills/external": load_template("frame/external-skills.md"),
     "packages": load_template("frame/packages.md"),
 }
 
@@ -64,7 +64,6 @@ def generate_public_manifest(source_manifest: Path) -> str:
     data["platform_roots"] = {
         "codex": "${DATA_ROOT}/codex/skills",
         "claude": "${USER_HOME}/.claude/skills",
-        "opencode": "${USER_HOME}/.config/opencode/skills",
         "hermes": "${DATA_ROOT}/hermes/skills",
     }
     data["session_stores"] = {
@@ -73,11 +72,6 @@ def generate_public_manifest(source_manifest: Path) -> str:
             "projects_path": "projects",
             "project_identity": "workspace-root",
         },
-        "opencode": {
-            "data_root": "${DATA_ROOT}/opencode/current-share",
-            "database_path": "opencode.db",
-            "project_identity": "git-worktree",
-        },
     }
     data["output_roots"] = {"workspace": "${DATA_ROOT}/out/workspace"}
     data["runtime_roots"] = {"staging": "${DATA_ROOT}/codex/cache/staging"}
@@ -85,7 +79,7 @@ def generate_public_manifest(source_manifest: Path) -> str:
     data["external_roots"] = {
         "research": "${DATA_ROOT}/research",
         "raw_skills": "${DATA_ROOT}/research/skills",
-        "adapted_skills": "${WORKSPACE_ROOT}/external-skills",
+        "adapted_skills": "${WORKSPACE_ROOT}/skills/external",
     }
     data["packages"] = []
     data["skills"] = []
@@ -116,8 +110,8 @@ organized around a small set of portable layers:
 - `workspace_manifest.yaml`: source-of-truth registry for this template.
 - `shared/`: reusable policies and contracts for bounded discovery and writes.
 - `scripts/`: framework utilities for routing, health, setup, and validation.
-- `skills/`: skills developed for your workspace.
-- `external-skills/`: reviewed third-party skills.
+- `skills/internal/`: skills developed for your workspace.
+- `skills/external/`: reviewed third-party skills.
 - `PROJECT_CONTEXT/`: optional workspace memory and routing context.
 
 Add domain packages after reviewing their source,
@@ -142,7 +136,7 @@ This public repository is a governed AI workspace framework template.
 - Treat this repository as source for framework structure and policies only.
 - Keep credentials, private corpora, personal data, and provider state outside
   the repository.
-- Use `skills/` for local skills and `external-skills/` for reviewed imports.
+- Use `skills/internal/` for local skills and `skills/external/` for reviewed imports.
 - Add downstream domain packages only after reviewing provenance, privacy,
   licensing, and deployment boundaries.
 

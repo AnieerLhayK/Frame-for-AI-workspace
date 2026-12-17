@@ -10,8 +10,8 @@ code development, testing, and task/proposal records only.
   `WORKSPACE_TASK_RECORD` is an optional prelaunch selection; owner and session
   must still match. Hook errors show the session ID. A Codex or Antigravity
   TASK cannot be borrowed for a Claude write.
-- Allowed source writes stay inside `packages/**`, `skills/**`, and
-  `external-skills/**` (plus scoped TASK/ledger/agent-request records). Core
+- Allowed source writes stay inside `packages/**` and `skills/**`
+  (`skills/internal/**`, `skills/external/**`), plus scoped TASK/ledger/agent-request records. Core
   governance, scripts, shared policies, platform projections, and documentation
   belong to structural maintainers (Codex / Antigravity).
 - Claude Code does not have `delivery` authority: `git merge`, `git push`,

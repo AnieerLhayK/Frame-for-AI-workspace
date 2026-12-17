@@ -54,8 +54,8 @@ FORBIDDEN_DIRS: set[str] = {
 FORBIDDEN_PATH_SEGMENTS: set[str] = {"character-system", "teaching-system"}
 
 REQUIRED_EXTENSION_LAYER_FILES: dict[str, set[str]] = {
-    "skills": {"README.md"},
-    "external-skills": {"README.md"},
+    "skills/internal": {"README.md"},
+    "skills/external": {"README.md"},
     "packages": {"README.md"},
 }
 
@@ -63,8 +63,8 @@ REQUIRED_EXTENSION_LAYER_FILES: dict[str, set[str]] = {
 REQUIRED_PATHS: set[str] = {
     "workspace_manifest.yaml",
     "PROJECTION_SOURCE.json",
-    "skills/README.md",
-    "external-skills/README.md",
+    "skills/internal/README.md",
+    "skills/external/README.md",
     "AGENTS.md",
     "CLAUDE.md",
     "ARCHITECTURE.md",

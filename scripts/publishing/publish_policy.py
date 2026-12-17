@@ -93,9 +93,8 @@ EXCLUDED_PATHS = {
     ".codex",
     ".opencode",
     ".obsidian",
-    # Tracked curated external skills remain excluded from public export until
-    # provenance, licensing, and adaptation review are complete.
-    "external-skills",
+    # Tracked curated external skills live under skills/external/ and remain
+    # excluded via the skills/ directory exclusion above.
     # Frame is an architecture template, not a distribution of character
     # skills or product-specific publishers.
     "packages/character-system",
@@ -107,6 +106,8 @@ EXCLUDED_PATHS = {
     "packages/ai-workbench",
     "packages/vivado-experiments-operator",
     "PROJECT_CONTEXT/tasks/registry/domains/vivado-experiments.yaml",
+    "packages/agent-income",
+    "PROJECT_CONTEXT/tasks/registry/domains/agent-income.yaml",
     # Local Desktop launchers and their private integration test are not
     # framework source; exporting the test without its shim breaks validation.
     "scripts/platform/dsh.cmd",
@@ -150,11 +151,9 @@ EXCLUDED_PATHS = {
     "scripts/tests/workspace/test_hermes_skill_deployment.py",
     "scripts/tests/workspace/test_hermes_skill_approval.py",
     "scripts/workspace/disk_scan_cleanup.py",
-    "scripts/workspace/disk_scan_isolated.py",
     "scripts/workspace/disk_scan_report_runtime.py",
     "scripts/workspace/disk_scan_cleanup_native.ps1",
     "scripts/tests/workspace/test_disk_scan_cleanup.py",
-    "scripts/tests/workspace/test_disk_scan_isolated.py",
     "scripts/tests/workspace/test_disk_scan_report_runtime.py",
     # These project-private tests rely on governance capabilities and TASK
     # records that the public projection intentionally scrubs.
@@ -270,8 +269,8 @@ TEMPLATE_FILES: set[str] = {
 
 SKELETON_DIRS = []
 
-PUBLIC_EXTENSION_LAYERS = ("skills", "external-skills", "packages")
-PRIVATE_TASK_IDS = {"workspace_private_data_migration", "disk_scan_checkout_refresh"}
+PUBLIC_EXTENSION_LAYERS = ("skills/internal", "skills/external", "packages")
+PRIVATE_TASK_IDS = {"workspace_private_data_migration", "disk_scan_runtime_maintenance"}
 
 def _compile_substitutions() -> list[tuple[re.Pattern[str], str]]:
     """Compile substitutions for literal and JSON-escaped Windows paths."""

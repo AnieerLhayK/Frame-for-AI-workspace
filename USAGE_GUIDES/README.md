@@ -6,7 +6,6 @@
 
 - Codex: [quick start](QUICK_START/codex.md)
 - Claude Code: [project switching](QUICK_START/claude_code.md)
-- OpenCode: [quick start](QUICK_START/opencode.md)
 - Hermes: [quick start](QUICK_START/hermes.md)
 - Workspace maintenance: [CLI guide](QUICK_START/workspace_cli.md)
 

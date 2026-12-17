@@ -28,12 +28,12 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r scripts/requirements-context-tools.txt pytest
+          python -m pip install -r scripts/requirements-context-tools.txt pytest "mcp<2" psutil
 
       - name: Check Python syntax
         run: python -m compileall -q scripts
 
-      - name: Configure isolated private task storage for CI
+      - name: Configure isolated runtime roots for CI
         run: |
           python - <<'PY'
           import json
@@ -42,10 +42,19 @@ jobs:
 
           manifest_path = Path('workspace_manifest.yaml')
           manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
-          private_root = Path(os.environ['RUNNER_TEMP']) / 'workspace-private-ci'
+          ci_root = Path(os.environ['RUNNER_TEMP']) / 'workspace-ci-runtime'
+          private_root = ci_root / 'private'
           for relative in ('records/tasks', 'records/plans', 'ledgers/tasks'):
               (private_root / relative).mkdir(parents=True, exist_ok=True)
+          staging_root = ci_root / 'staging'
+          logs_root = ci_root / 'logs'
+          mcp_root = ci_root / 'mcp'
+          for path in (staging_root, logs_root, mcp_root):
+              path.mkdir(parents=True, exist_ok=True)
           manifest['runtime_roots']['workspace_private'] = str(private_root)
+          manifest['runtime_roots']['staging'] = str(staging_root)
+          manifest['runtime_roots']['workspace_logs'] = str(logs_root)
+          manifest['runtime_roots']['mcp'] = str(mcp_root)
           manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
           PY
 

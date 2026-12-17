@@ -46,8 +46,6 @@ REQUIRED_AGENT_READ_ROOTS = {
         "packages", "character-system", "reports", "runtime-loop"
     ).casefold(),
 }
-OPENCODE_CONFIG = WORKSPACE_ROOT / "opencode.json"
-OPENCODE_GUARD = WORKSPACE_ROOT / ".opencode" / "plugins" / "workspace-governance.js"
 AGENT_REGISTRY = WORKSPACE_ROOT / "shared" / "governance" / "agent_registry.yaml"
 
 
@@ -363,42 +361,24 @@ def _normalized_windows_roots(values: Sequence[Any]) -> set[str]:
 
 
 def check_platform_agent_guards(
-    opencode_path: Path | None = None,
-    opencode_guard_path: Path | None = None,
     registry_path: Path | None = None,
 ) -> CheckResult:
-    opencode_path = opencode_path or OPENCODE_CONFIG
-    opencode_guard_path = opencode_guard_path or OPENCODE_GUARD
     registry_path = registry_path or AGENT_REGISTRY
     findings: list[str] = []
     try:
-        opencode = json.loads(opencode_path.read_text(encoding="utf-8-sig"))
         registry = yaml.safe_load(registry_path.read_text(encoding="utf-8-sig")) or {}
     except (OSError, ValueError, yaml.YAMLError) as exc:
         return CheckResult(
             "platform-agent-guards",
             "FAIL",
-            "OpenCode workspace governance configuration could not be read.",
+            "Workspace agent registry could not be read.",
             {"error": str(exc)},
         )
-
-    if "./.opencode/plugins/workspace-governance.js" not in opencode.get("plugin", []):
-        findings.append("OpenCode project governance plugin is not configured")
-    permission = opencode.get("permission", {})
-    if permission.get("edit", {}).get("*") != "deny":
-        findings.append("OpenCode edit fallback is not deny")
-    if permission.get("bash", {}).get("*") != "deny":
-        findings.append("OpenCode bash fallback is not deny")
-    if permission.get("external_directory", {}).get("*") != "deny":
-        findings.append("OpenCode external directory access is not deny")
-    if not opencode_guard_path.exists():
-        findings.append("OpenCode project governance plugin is missing")
 
     agents = registry.get("agents", {})
     for agent_id, role in (
         ("deepseek-harness", "structural_maintainer"),
         ("deepseek-harness-cli", "structural_maintainer"),
-        ("opencode", "record_producer"),
         ("codex", "structural_maintainer"),
         ("claude", "basic_developer"),
     ):
@@ -409,13 +389,13 @@ def check_platform_agent_guards(
         return CheckResult(
             "platform-agent-guards",
             "FAIL",
-            "DeepSeek Harness/OpenCode workspace governance has drifted.",
+            "Workspace platform agent governance has drifted.",
             {"findings": findings},
         )
     return CheckResult(
         "platform-agent-guards",
         "PASS",
-        "Codex and DeepSeek Harness/CLI are structural maintainers; Claude is a basic developer; OpenCode is a registered record producer.",
+        "Codex and DeepSeek Harness/CLI are structural maintainers; Claude is a basic developer.",
     )
 
 

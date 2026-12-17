@@ -6,8 +6,8 @@ Use `workspace_manifest.yaml` to configure paths and authority.
 
 ## Extensions
 
-- `skills/`: add skills developed for your workspace.
-- `external-skills/`: add reviewed third-party skills.
+- `skills/internal/`: add skills developed for your workspace.
+- `skills/external/`: add reviewed third-party skills.
 - `mcp/`: keep reusable configuration templates for MCP connections.
 - `packages/`: organize related skills, policies, and implementation by domain.
 

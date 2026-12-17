@@ -39,7 +39,13 @@ def _read_entries(path: Path, key: str) -> list[dict[str, Any]]:
     return entries
 
 
-def _validate_skill_sources(root: Path, skills: list[dict[str, Any]], owner: str, category: str | None = None) -> None:
+def _validate_skill_sources(
+    root: Path,
+    skills: list[dict[str, Any]],
+    owner: str,
+    category: str | None = None,
+    catalog_root_relative: str | None = None,
+) -> None:
     for skill in skills:
         skill_id = skill.get("id")
         source = skill.get("source_path")
@@ -55,11 +61,20 @@ def _validate_skill_sources(root: Path, skills: list[dict[str, Any]], owner: str
         relative_parts = Path(source.replace("\\", "/")).parts
         if not source_path.is_dir():
             raise ValueError(f"catalog skill source is missing: {source}")
-        if owner in {"skills", "external-skills"}:
-            if not relative_parts or relative_parts[0] != owner:
-                raise ValueError(f"skill {skill_id} is registered under the wrong catalog owner: {source}")
-            if category is not None and (len(relative_parts) < 3 or relative_parts[1] != category):
-                raise ValueError(f"skill {skill_id} source does not match category {category}: {source}")
+        if owner in {"internal", "external"}:
+            catalog_dir = _inside(root, catalog_root_relative or f"skills/{owner}", label=f"skill catalog root {owner}")
+            try:
+                source_path.relative_to(catalog_dir)
+            except ValueError as exc:
+                raise ValueError(f"skill {skill_id} is registered under the wrong catalog owner: {source}") from exc
+            if category is not None:
+                category_dir = _inside(catalog_dir, category, label=f"skill category {category}")
+                try:
+                    rel_to_category = source_path.relative_to(category_dir)
+                except ValueError as exc:
+                    raise ValueError(f"skill {skill_id} source does not match category {category}: {source}") from exc
+                if not rel_to_category.parts:
+                    raise ValueError(f"skill {skill_id} source does not match category {category}: {source}")
         else:
             try:
                 source_path.relative_to(_inside(root, owner, label="package source"))
@@ -89,8 +104,8 @@ def load_manifest(path: Path) -> dict[str, Any]:
         return manifest
     if not isinstance(catalog_roots, dict):
         raise ValueError("skill_catalogs must be an object")
-    if set(catalog_roots) != {"skills", "external-skills"}:
-        raise ValueError("skill_catalogs must declare exactly skills and external-skills")
+    if set(catalog_roots) != {"internal", "external"}:
+        raise ValueError("skill_catalogs must declare exactly internal and external")
 
     skills: list[dict[str, Any]] = []
     for owner, relative_root in catalog_roots.items():
@@ -114,7 +129,7 @@ def load_manifest(path: Path) -> dict[str, Any]:
             category = registry_parts[0]
             if registry.get("owner") != owner or registry.get("category") != category:
                 raise ValueError(f"category registry ownership mismatch: {registry_path}")
-            _validate_skill_sources(root, category_skills, owner, category)
+            _validate_skill_sources(root, category_skills, owner, category, catalog_root_relative=relative_root)
             skills.extend(category_skills)
 
     for package in manifest.get("packages", []):

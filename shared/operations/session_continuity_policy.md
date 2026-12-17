@@ -1,7 +1,6 @@
 # Session Continuity Policy
 
-Source directory moves must not make Claude Code or OpenCode conversations
-unrecoverable.
+Source directory moves must not make Claude Code conversations unrecoverable.
 
 ## Storage Boundary
 
@@ -33,13 +32,6 @@ Claude Code commonly groups conversations by project root. If a move stays
 inside the same project root, preserve the existing project bucket and verify
 that its JSONL transcripts remain readable. Resume a known conversation by
 session ID when directory-based continuation does not surface it.
-
-### OpenCode
-
-OpenCode sessions belong to a project and also retain the directory from which
-the session started. A moved subdirectory may therefore remain as historical
-metadata. Preserve the database, export affected sessions with `opencode
-export`, and resume by session ID when needed.
 
 ## Destructive Boundaries
 

@@ -43,3 +43,31 @@ options:
       - "AGENTS.md"
       - "PROJECT_CONTEXT/potential_for_future/optimization_options.yaml"
       - "PROJECT_CONTEXT/knowledge_registry.yaml"
+
+  - id: "OPT-20260703-008"
+    title: "Separate platform skill discovery surfaces to avoid cross-platform leakage"
+    status: "rejected"
+    archived_at: "2026-12-17"
+    source_registry: "PROJECT_CONTEXT/potential_for_future/optimization_options.yaml"
+    trigger_when:
+      - "OpenCode `/skill` lists skills that were intended only for Claude or path-based inspection."
+      - "Generated character drafts under `character-generator/characters/` appear as runnable platform skills before runtime promotion."
+      - "A platform scans another platform's projection root, such as OpenCode discovering `.claude/skills/**/SKILL.md`."
+    observed_issue:
+      - "OpenCode 1.17.13 discovers project/global skill roots including `.claude/skills` and recursively scans for `SKILL.md`."
+      - "`opencode debug skill` showed `character-generator`, `character-maintainer`, `writera-style`, and `zf-style` through `${WORKSPACE_ROOT}/.claude/skills/...` even though only `style-doctor` and `zyc` were configured in the OpenCode skill root."
+      - "`zf-style` was discovered from `${WORKSPACE_ROOT}/.claude/skills/character-generator/characters/zf/SKILL.md`; this does not mean zf has been promoted to runtime, only that a generated draft was visible through a scanned projection tree."
+    potential_resolution:
+      - "If this becomes disruptive, move Claude projection roots outside `${WORKSPACE_ROOT}` or configure OpenCode to avoid Claude-compatible skill discovery when working in this repo."
+      - "Consider keeping generated character drafts out of any platform-scanned projection tree until they are promoted to runtime."
+      - "Alternatively, document this as acceptable low-risk visibility while preserving authority boundaries through manifest roles and OpenCode governance."
+    current_decision:
+      - "No immediate fix. The user judged the current behavior acceptable for now; record the issue for future platform-exposure cleanup."
+    current_resolution:
+      - "Retired as obsolete after OpenCode was retired in TASK-20261216-004 and the owner confirmed OpenCode Web and remaining OpenCode plans are no longer needed (TASK-20261217-005)."
+    related_files:
+      - "workspace_manifest.yaml"
+      - ".claude/skills/"
+      - "opencode.json"
+      - ".opencode/plugins/workspace-governance.js"
+      - "packages/character-system/engineering/generation/character-generator/characters/"

@@ -21,9 +21,9 @@ tasks:
     ledger: true
     write_scope:
     - workspace_manifest.yaml
-    - external-skills/engineering/gh-fix-ci/
-    - external-skills/engineering/registry.json
-    - external-skills/THIRD_PARTY_NOTICES.txt
+    - skills/external/internal/engineering/gh-fix-ci/
+    - skills/external/internal/engineering/registry.json
+    - skills/external/THIRD_PARTY_NOTICES.txt
     - PROJECT_CONTEXT/memory/decisions.md
     - PROJECT_CONTEXT/memory/glossary.md
     - PROJECT_CONTEXT/tasks/records/**
@@ -58,7 +58,7 @@ tasks:
     - scripts/validation/validate_manifest.py
     - scripts/validation/validate_protocols.py
     - scripts/tests/validation/test_validate_protocols.py
-    - skills/governance/disk-scan-reporter/tests/test_disk_scan.py
+    - skills/internal/governance/disk-scan-reporter/tests/test_disk_scan.py
     - shared/workspace/workspace_policy.md
     - AGENTS.md
     optional:
@@ -93,7 +93,7 @@ tasks:
     - scripts/validation/validate_manifest.py
     - scripts/validation/validate_protocols.py
     - scripts/tests/validation/test_validate_protocols.py
-    - skills/governance/disk-scan-reporter/tests/test_disk_scan.py
+    - skills/internal/governance/disk-scan-reporter/tests/test_disk_scan.py
     - shared/workspace/workspace_policy.md
     - reports/current/manifest_validation_report.md
     - reports/current/protocol_validation_report.md
@@ -131,9 +131,9 @@ tasks:
     context_views:
       workspace_manifest.yaml: [workspace, platform_roots, shared, packages, projections, discovery, failure_policy]
     use_when:
-    - Changing an explicitly named Codex, Claude Code, OpenCode, or Hermes loading surface, projection root, junction, or CLI path.
+    - Changing an explicitly named Codex, Claude Code, Hermes, or Antigravity loading surface, projection root, junction, or CLI path.
     use_when_zh:
-    - 修复 Codex、Claude Code、OpenCode 或 Hermes 的 skill 加载表面、软链接、投影根或 CLI 路径
+    - 修复 Codex、Claude Code、Hermes 或 Antigravity 的 skill 加载表面、软链接、投影根或 CLI 路径
     required:
     - workspace_manifest.yaml
     - PROJECT_CONTEXT/tasks/registry/index.yaml
@@ -144,7 +144,6 @@ tasks:
     - PROJECT_CONTEXT/continuity/current_status.md
     - ARCHITECTURE.md
     - USAGE_GUIDES/QUICK_START/codex.md
-    - USAGE_GUIDES/QUICK_START/opencode.md
     - scripts/validation/check_links.ps1
     - scripts/validation/validate_manifest.py
     - reports/current/manifest_validation_report.md
@@ -165,7 +164,6 @@ tasks:
     - python -m scripts.validation.validate_manifest
     - powershell -ExecutionPolicy Bypass -File scripts/validation/check_links.ps1
     - python -m unittest scripts.tests.workspace.test_startup_context_policy
-    - 'OpenCode: opencode debug skill'
   raw_material_filter_tooling:
     use_when:
     - Changing the character-system QQ filter source, package metadata, tests, CI, README, or
@@ -288,7 +286,7 @@ tasks:
     - shared/
     - packages/
     - skills/
-    - external-skills/
+    - skills/external/
     - USAGE_GUIDES/
     - WORKSPACE_ENGINEERING/
     - scripts/

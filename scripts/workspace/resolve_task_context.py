@@ -54,8 +54,6 @@ COMMAND_PREFIXES = (
     "python ",
     "powershell ",
     "pwsh ",
-    "opencode ",
-    "opencode:",
 )
 TASK_GROUPS = (
     (

@@ -359,8 +359,6 @@ tasks:
     - scripts/workspace/agent_governance.py
     - scripts/workspace/agent_governance.py
     - scripts/workspace/hermes_workspace_guard.py
-    - opencode.json
-    - .opencode/plugins/workspace-governance.js
     - scripts/workspace/verify_change_scope.py
     - scripts/workspace/workflow_check.py
     - scripts/workspace/workspace_health.py
@@ -387,6 +385,11 @@ tasks:
       required_warn_tokens: 32000
       expanded_warn_tokens: 40000
     write_scope:
+    - scripts/mcp/__init__.py
+    - scripts/mcp/codex_bridge/**
+    - scripts/tests/test_codex_bridge.py
+    - mcp/configs/codex-bridge.mcp.json.template
+    - .agents/mcp_config.json
     - AGENTS.md
     - PROJECT_CONTEXT/tasks/registry/index.yaml
     - PROJECT_CONTEXT/tasks/registry/domains/governance.yaml
@@ -401,8 +404,6 @@ tasks:
     - scripts/workspace/agent_governance.py
     - scripts/workspace/agent_governance.py
     - scripts/workspace/hermes_workspace_guard.py
-    - opencode.json
-    - .opencode/plugins/workspace-governance.js
     - scripts/workspace/verify_change_scope.py
     - scripts/workspace/workflow_check.py
     - scripts/workspace/workspace_cli.py
@@ -441,6 +442,7 @@ tasks:
     - packages/ai-workbench/package_manifest.json
     - WORKSPACE_ENGINEERING/methods/harness_profiles/dsh.md
     validation:
+    - python -m pytest -q scripts/tests/test_codex_bridge.py
     - python -m unittest scripts.tests.reporting.test_ci_run scripts.tests.workspace.test_agent_governance
       scripts.tests.workspace.test_hermes_workspace_guard scripts.tests.platform.test_platform_agent_guards
       scripts.tests.workspace.test_verify_change_scope scripts.tests.workspace.test_workflow_check
@@ -449,8 +451,6 @@ tasks:
     - python -m scripts.workspace.workspace_cli agent check --agent hermes --skill zyc --path
       packages/character-system/runtime/characters/zyc/references/voice_card.md
     - python -m scripts.workspace.workspace_cli agent check --agent hermes --skill style-doctor
-      --path packages/character-system/reports/runtime-loop/diagnoses/DIAG-demo.md
-    - python -m scripts.workspace.workspace_cli agent check --agent opencode --skill style-doctor
       --path packages/character-system/reports/runtime-loop/diagnoses/DIAG-demo.md
     - python -m scripts.workspace.workspace_cli changes verify runtime_authorization_enforcement
       --agent codex --strict

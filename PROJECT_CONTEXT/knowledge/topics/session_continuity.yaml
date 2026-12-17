@@ -1,7 +1,7 @@
 # Canonical knowledge topic.
 topics:
   session_continuity:
-    title: Claude Code and OpenCode conversation continuity
+    title: Claude Code conversation continuity
     aliases:
     - session migration
     - conversation backup

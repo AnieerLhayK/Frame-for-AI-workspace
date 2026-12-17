@@ -148,7 +148,7 @@ def check_required_fields(manifest: dict[str, Any], state: State) -> None:
         state.add("ERROR", "failure_policy.optional_missing is missing")
 
     session_stores = manifest.get("session_stores", {})
-    for tool in ("claude", "opencode"):
+    for tool in ("claude",):
         store = session_stores.get(tool)
         if not isinstance(store, dict):
             state.add("ERROR", f"session_stores.{tool} must be an object")

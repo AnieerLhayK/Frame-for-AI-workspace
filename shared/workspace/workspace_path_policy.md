@@ -50,7 +50,7 @@ registry before it can be exposed through the manifest loader.
 
 ## Projection Path Is Not Source Path
 
-Platform projection paths are compatibility surfaces for tools such as Codex and OpenCode. They may be junctions or symlinks.
+Platform projection paths are compatibility surfaces for tools such as Codex, Claude Code, Hermes, and Antigravity. They may be junctions or symlinks.
 
 Do not treat a projection path as the editable source. Source paths are stored
 in owner-local skill catalogs and resolved against `workspace.source_of_truth`;

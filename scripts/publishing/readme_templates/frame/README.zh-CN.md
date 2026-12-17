@@ -6,8 +6,8 @@
 
 ## 扩展
 
-- `skills/`：添加为当前工作区开发的技能。
-- `external-skills/`：添加经过审查的第三方技能。
+- `skills/internal/`：添加为当前工作区开发的技能。
+- `skills/external/`：添加经过审查的第三方技能。
 - `mcp/`：保存 MCP 连接所需的可复用配置模板。
 - `packages/`：按领域组织相关的技能、策略和实现代码。
 

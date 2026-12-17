@@ -221,7 +221,7 @@ research-data mutation, network access, or publication.
 ## Showcase-Packer is a clean-room native skill
 
 The unversioned, unlicensed research source `project-showcase-pack` is design
-inspiration only and is neither migrated nor copied. `skills/content/showcase-packer/`
+inspiration only and is neither migrated nor copied. `skills/internal/content/showcase-packer/`
 is independently authored, with a user-confirmed preview-before-build gate and
 default exclusion of high-risk material. Its derived output is confined to the
 manifest-declared workspace output root and never changes source material.
@@ -607,3 +607,10 @@ manifest-declared workspace output root and never changes source material.
   `workspace_task_*` and `workspace_external_*` tools no longer exist. Restoring
   the guard requires reverting the retirement commit, not just re-enabling a
   profile row.
+
+## OpenCode Is Retired With Minimal Data Archive
+
+- decision: Retire OpenCode completely from the Workspace and host machine, removing its agent registration, manifest platform/session roots, projections, runtime governance plugin, CLI installation, C-drive junctions, credentials, caches, and migration backups, while retaining only a minimal archive (`opencode.db` after WAL checkpoint, `prompt-history.jsonl`, and `opencode.json`) at `${DATA_ROOT}/opencode\archive\`.
+- reason: The owner no longer uses OpenCode and requested full de-registration plus minimal data retention in an isolated `retire/opencode` worktree.
+- date if known: 2026-12-17 (`TASK-20261216-004`).
+- consequence: `opencode` is unregistered and denied by `agent_governance`; `validate_manifest`, `workspace_health`, `session_continuity`, `zyc-toolkit`, `character-generator`, and `ai-workbench` no longer carry active OpenCode registrations or dependencies.

@@ -127,7 +127,7 @@ tasks:
     - scripts/publishing/
     - scripts/tests/publishing/
     - shared/governance/agent_governance.yaml
-    - skills/governance/far-repo-governor/references/workflows.md
+    - skills/internal/governance/far-repo-governor/references/workflows.md
     - PROJECT_CONTEXT/documentation/doc_pair_registry.yaml
     - PROJECT_CONTEXT/memory/decisions.md
     - PROJECT_CONTEXT/memory/decisions.zh-CN.md

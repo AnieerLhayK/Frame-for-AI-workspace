@@ -117,8 +117,8 @@ tasks:
     - PROJECT_CONTEXT/tasks/registry/index.yaml
     - PROJECT_CONTEXT/governance/context_budget.md
     - reports/current/manifest_validation_report.md
-    - skills/governance/ai-record-gather/assets/
-    - skills/productivity/collaboration-builder/assets/starter/
+    - skills/internal/governance/ai-record-gather/assets/
+    - skills/internal/productivity/collaboration-builder/assets/starter/
     - ${DATA_ROOT}/mcp/
     - ${DATA_ROOT}/workspace/logs/
     - ${DATA_ROOT}/codex/cache/staging/workspace-runtime-hygiene/
@@ -174,8 +174,8 @@ tasks:
     - shared/governance/agent_registry.yaml
     - shared/governance/agent_governance.yaml
     - shared/governance/git_integration_policy.md
-    - skills/governance/windows-ai-storage-governor/SKILL.md
-    - skills/governance/windows-ai-storage-governor/references/safety-policy.md
+    - skills/internal/governance/windows-ai-storage-governor/SKILL.md
+    - skills/internal/governance/windows-ai-storage-governor/references/safety-policy.md
     - PROJECT_CONTEXT/documentation/doc_pair_registry.yaml
     optional: []
     ignore:
@@ -236,6 +236,103 @@ tasks:
     - Verify npm package, command shims, registration and approved cleanup targets
       are absent; never launch Reasonix.
     - git diff --check
+  opencode_retirement:
+    use_when:
+    - Executing the user-approved OpenCode retirement, minimal data archival, and
+      exact-path cleanup; not reinstalling or repairing it.
+    use_when_zh:
+    - 执行用户批准的 OpenCode 退役、最小数据归档及精确路径清理，不用于重新安装或修复。
+    required:
+    - shared/governance/agent_registry.yaml
+    - shared/governance/agent_governance.yaml
+    - shared/governance/git_integration_policy.md
+    - skills/internal/governance/windows-ai-storage-governor/SKILL.md
+    - PROJECT_CONTEXT/documentation/doc_pair_registry.yaml
+    optional: []
+    ignore:
+    - credential values and conversation contents
+    - unrelated installations and shared MCP resources
+    tool_profile: cleanup_migration
+    ledger: true
+    budget:
+      required_warn_tokens: 16000
+      expanded_warn_tokens: 20000
+    write_scope:
+    - AGENTS.md
+    - opencode.json
+    - .opencode/**
+    - agents/opencode/**
+    - workspace_manifest.yaml
+    - workspace_manifest.yaml.template
+    - mcp/README.md
+    - PROJECT_CONTEXT/tasks/records/**
+    - PROJECT_CONTEXT/tasks/ledger/**
+    - PROJECT_CONTEXT/tasks/registry/index.yaml
+    - PROJECT_CONTEXT/tasks/registry/domains/continuity.yaml
+    - PROJECT_CONTEXT/tasks/registry/domains/governance.yaml
+    - PROJECT_CONTEXT/tasks/registry/domains/skills.yaml
+    - PROJECT_CONTEXT/continuity/session_migrations.json
+    - PROJECT_CONTEXT/knowledge/topics/**
+    - PROJECT_CONTEXT/memory/decisions.md
+    - USAGE_GUIDES/**
+    - shared/governance/agent_registry.yaml
+    - shared/governance/agent_governance.yaml
+    - shared/governance/agent_governance_policy.md
+    - shared/operations/session_continuity_policy.md
+    - shared/workspace/manifest_portability_policy.md
+    - shared/workspace/workspace_path_policy.md
+    - skills/external/productivity/registry.json
+    - skills/internal/content/registry.json
+    - skills/internal/engineering/registry.json
+    - skills/internal/engineering/ambition/SKILL.md
+    - skills/internal/productivity/registry.json
+    - packages/character-system/package_manifest.json
+    - packages/character-system/distribution/zyc-toolkit/**
+    - packages/character-system/engineering/generation/character-generator/**
+    - packages/ai-workbench/src/ai_workbench/catalog.py
+    - packages/ai-workbench/src/ai_workbench/e_chatter/resources/generator/schemas/character_config.schema.json
+    - packages/ai-workbench/tests/test_qt.py
+    - packages/ai-workbench/README.md
+    - packages/ai-workbench/README.zh-CN.md
+    - packages/ai-workbench/docs/acceptance.md
+    - packages/ai-workbench/docs/verification.md
+    - packages/ai-workbench/shared/maintenance.md
+    - scripts/workspace/**
+    - scripts/validation/**
+    - scripts/publishing/**
+    - scripts/reporting/ci_run.py
+    - scripts/tests/**
+    - reports/ai-tool-retirements/opencode-20261217.json
+    - reports/current/manifest_validation_report.md
+    - reports/current/protocol_validation_report.md
+    - ${WORKSPACE_ROOT}/tools/npm-global/node_modules/opencode-ai/
+    - ${WORKSPACE_ROOT}/tools/npm-global/node_modules/.package-lock.json
+    - ${WORKSPACE_ROOT}/tools/npm-global/opencode
+    - ${WORKSPACE_ROOT}/tools/npm-global/opencode.cmd
+    - ${WORKSPACE_ROOT}/tools/npm-global/opencode.ps1
+    - ${DATA_ROOT}/npm-cache/
+    - ${DATA_ROOT}/opencode/
+    - ${DATA_ROOT}/opencode/**
+    - ${DATA_ROOT}/opencode-roaming/
+    - ${USER_HOME}/.config/opencode
+    - ${USER_HOME}/.local/share/opencode
+    - ${USER_HOME}/.local/state/opencode
+    - ${USER_HOME}/.cache/opencode
+    - ${USER_HOME}/.opencode
+    - ${USER_HOME}/AppData/Roaming/opencode
+    validation:
+    - python -m scripts.reporting.ci_run
+    - python -m scripts.validation.validate_manifest
+    - python -m scripts.validation.validate_protocols
+    - python -m scripts.validation.check_doc_pairs --validate-coverage
+    - python -m scripts.workspace.workspace_cli health
+    - python -m scripts.workspace.workspace_cli sessions audit
+    - python -m scripts.workspace.workspace_cli records validate
+    - python -m scripts.workspace.workspace_cli plans validate
+    - Verify npm package, command shims, C-drive junctions, credentials, cache, backups,
+      and OpenCode registration are absent, and only ${DATA_ROOT}/opencode/archive
+      minimal files remain.
+    - git diff --check
   reasonix_hermes_ci_repair:
     use_when:
     - Resolving completed Reasonix/Hermes repair records for historical audits; use
@@ -245,8 +342,8 @@ tasks:
     required:
     - shared/governance/agent_registry.yaml
     - shared/governance/git_integration_policy.md
-    - skills/governance/windows-ai-storage-governor/SKILL.md
-    - skills/governance/windows-ai-storage-governor/references/safety-policy.md
+    - skills/internal/governance/windows-ai-storage-governor/SKILL.md
+    - skills/internal/governance/windows-ai-storage-governor/references/safety-policy.md
     - PROJECT_CONTEXT/documentation/doc_pair_registry.yaml
     optional: []
     ignore:
@@ -269,9 +366,9 @@ tasks:
     - scripts/workspace/verify_change_scope.py
     - scripts/tests/workspace/test_verify_change_scope.py
     - scripts/tests/workspace/test_hermes_workspace_guard.py
-    - skills/content/mardocx/SKILL.md
-    - skills/content/mardocx/scripts/**
-    - skills/content/mardocx/tests/**
+    - skills/internal/content/mardocx/SKILL.md
+    - skills/internal/content/mardocx/scripts/**
+    - skills/internal/content/mardocx/tests/**
     - scripts/tests/workspace/test_standalone_skill_contracts.py
     - scripts/tests/publishing/test_publish_skill_collection.py
     - <hermes-install-path>/
@@ -304,8 +401,8 @@ tasks:
     - 原位更新用户明确授权的已登记 AI 工具并验证存储边界
     required:
     - shared/governance/agent_registry.yaml
-    - skills/governance/windows-ai-storage-governor/SKILL.md
-    - skills/governance/windows-ai-storage-governor/references/safety-policy.md
+    - skills/internal/governance/windows-ai-storage-governor/SKILL.md
+    - skills/internal/governance/windows-ai-storage-governor/references/safety-policy.md
     - shared/governance/git_integration_policy.md
     optional: []
     ignore:
@@ -356,8 +453,8 @@ tasks:
     - shared/governance/agent_registry.yaml
     - shared/governance/agent_governance_policy.md
     - shared/governance/git_integration_policy.md
-    - skills/governance/windows-ai-storage-governor/SKILL.md
-    - skills/governance/windows-ai-storage-governor/references/safety-policy.md
+    - skills/internal/governance/windows-ai-storage-governor/SKILL.md
+    - skills/internal/governance/windows-ai-storage-governor/references/safety-policy.md
     - PROJECT_CONTEXT/documentation/doc_pair_registry.yaml
     - PROJECT_CONTEXT/memory/glossary.md
     - PROJECT_CONTEXT/memory/decisions.md
@@ -424,9 +521,9 @@ tasks:
     required:
     - shared/governance/agent_registry.yaml
     - shared/workspace/workspace_path_policy.md
-    - skills/governance/windows-ai-storage-governor/SKILL.md
-    - skills/governance/windows-ai-storage-governor/references/safety-policy.md
-    - skills/governance/windows-ai-storage-governor/references/migration-runbook.md
+    - skills/internal/governance/windows-ai-storage-governor/SKILL.md
+    - skills/internal/governance/windows-ai-storage-governor/references/safety-policy.md
+    - skills/internal/governance/windows-ai-storage-governor/references/migration-runbook.md
     ignore:
     - account credentials and conversation contents
     - Doubao CLI, the application installation, and LinkRouter
@@ -522,8 +619,8 @@ tasks:
     - USAGE_GUIDES/
     - WORKSPACE_ENGINEERING/
     - packages/character-system/
-    - external-skills/README.md
-    - external-skills/README.zh-CN.md
+    - skills/external/README.md
+    - skills/external/README.zh-CN.md
     - skills/far-repo-governor/SKILL.md
     - packages/character-system/shared/versioning_policy.md
     validation:
@@ -542,7 +639,7 @@ tasks:
     - workspace_manifest.yaml
     - shared/workspace/workspace_policy.md
     - shared/governance/agent_governance_policy.md
-    - skills/governance/disk-scan-reporter/references/cleanup.md
+    - skills/internal/governance/disk-scan-reporter/references/cleanup.md
     - the exact manifest-resolved disk-scan report directory
     - an active TASK and lease for the exact report directory
     ignore:

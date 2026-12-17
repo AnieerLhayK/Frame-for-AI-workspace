@@ -19,7 +19,7 @@ file and replace the variables with your local paths.
 
 1. **`workspace_manifest.yaml`** — Set `source_of_truth` to your clone path.
    Review `platform_roots.*` and `projections[].link_path` for each AI platform
-   you use (Claude Code, Codex, OpenCode, Hermes).
+   you use (Claude Code, Codex, Hermes, Antigravity).
 
 2. **`mcp/configs/installed-local.mcp.json`** — Fix the `python.exe` and
    `node` binary paths, and the filesystem server's allowed directories.

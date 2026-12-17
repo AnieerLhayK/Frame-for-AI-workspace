@@ -60,7 +60,7 @@ MECHANISMS: dict[str, dict[str, Any]] = {
     },
     "agent-governance": {
         "title": "Agent authority and runtime guards",
-        "purpose": "Resolve agent roles and guard structural writes across Codex, Claude, Hermes, OpenCode, and related hosts.",
+        "purpose": "Resolve agent roles and guard structural writes across Codex, Claude, Hermes, Antigravity, and related hosts.",
         "entrypoints": ["workspace agent status", "workspace agent check --agent <id> --path <path>"],
         "sources": [
             "shared/governance/agent_registry.yaml",

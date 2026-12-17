@@ -10,7 +10,7 @@ This policy defines how the workspace should remain recoverable when local direc
 - `platform_roots`
 - platform projection link paths
 - shared projection paths
-- external Claude Code and OpenCode session-store roots
+- external Claude Code session-store roots
 - local external research roots declared under `external_roots`
 - installed runtimes, staging and log roots under `runtime_roots`
 - delivery roots under `output_roots`
@@ -50,7 +50,7 @@ python -m scripts.workspace.bootstrap_workspace
 
 ## Projection Paths Are Deployment Data
 
-Projection paths are local deployment compatibility surfaces for Codex and OpenCode. They are not portable source layout. A moved workspace may require intentionally updating projection roots and recreating links after review.
+Projection paths are local deployment compatibility surfaces for active platforms such as Codex, Claude Code, Hermes, and Antigravity. They are not portable source layout. A moved workspace may require intentionally updating projection roots and recreating links after review.
 
 `skills[].platform` and `skills[].projection_path` are compatibility aliases for the first exposure during the manifest 1.x migration. Runtime `skills[]` is the aggregated view from `scripts.workspace.manifest_loader`; source records live in owner-local catalogs. New readers should prefer `skills[].exposures[]` and resolve paths through `projections[]`.
 

@@ -41,7 +41,7 @@ python -m scripts.workspace.workspace_cli health
 
 These commands show the framework's own basic functions before you add your
 own skills under `skills/` or separately reviewed external skills under
-`external-skills/`.
+`skills/external/`.
 
 ## What To Configure Manually
 

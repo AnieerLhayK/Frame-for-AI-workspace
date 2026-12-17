@@ -6,8 +6,8 @@ organized around a small set of portable layers:
 - `workspace_manifest.yaml`: source-of-truth registry for this template.
 - `shared/`: reusable policies and contracts for bounded discovery and writes.
 - `scripts/`: framework utilities for routing, health, setup, and validation.
-- `skills/`: skills developed for your workspace.
-- `external-skills/`: reviewed third-party skills.
+- `skills/internal/`: skills developed for your workspace.
+- `skills/external/`: reviewed third-party skills.
 - `PROJECT_CONTEXT/`: optional workspace memory and routing context.
 
 Add domain packages after reviewing their source,

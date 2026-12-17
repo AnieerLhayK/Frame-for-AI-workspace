@@ -6,9 +6,9 @@ tasks:
     use_when_zh:
     - 用明确批准的合成材料验收 Privacy 专用角色，不修改其实现。
     required:
-    - skills/content/privacy-ruler/SKILL.md
-    - skills/content/privacy-ruler/references/delegation.md
-    - skills/content/privacy-ruler/references/processing-contract.md
+    - skills/internal/content/privacy-ruler/SKILL.md
+    - skills/internal/content/privacy-ruler/references/delegation.md
+    - skills/internal/content/privacy-ruler/references/processing-contract.md
     tool_profile: cleanup_migration
     ledger: true
     write_scope:

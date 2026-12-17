@@ -8,7 +8,7 @@ beginner path, start with `BEGINNER_GUIDE.md`.
 
 - Python 3.11+
 - Git
-- (Optional) One or more AI coding platforms: Claude Code, Codex, OpenCode, Hermes
+- (Optional) One or more AI coding platforms: Claude Code, Codex, Hermes, Antigravity
 
 ## Step 1: Clone
 

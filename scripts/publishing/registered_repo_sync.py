@@ -7,12 +7,49 @@ import shutil
 import stat
 import subprocess
 import sys
+import time
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
+DEFAULT_SSH_COMMAND = (
+    "ssh -o BatchMode=yes -o ConnectTimeout=30 "
+    "-o ServerAliveInterval=15 -o ServerAliveCountMax=3"
+)
+
+
+def _has_configured_ssh_command(cwd: Path | None) -> bool:
+    try:
+        probe = subprocess.run(
+            ["git", "config", "--get", "core.sshCommand"],
+            cwd=cwd, capture_output=True, text=True, timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return True
+    if probe.returncode == 1:
+        return False
+    if probe.returncode == 0:
+        return bool(probe.stdout.strip())
+    return True
+
+
+def _git_env(cwd: Path | None = None) -> dict[str, str]:
+    """Enforce noninteractive Git/SSH defaults while preserving explicit SSH transports."""
+    env = dict(os.environ)
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    variant = (env.get("GIT_SSH_VARIANT") or "").strip().lower()
+    if (
+        not env.get("GIT_SSH_COMMAND")
+        and not env.get("GIT_SSH")
+        and variant in {"", "ssh", "openssh", "auto"}
+        and not _has_configured_ssh_command(cwd)
+    ):
+        env["GIT_SSH_COMMAND"] = DEFAULT_SSH_COMMAND
+    return env
+
+
 def run_git(command: list[str], cwd: Path | None = None, timeout: int = 180) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+    return subprocess.run(command, cwd=cwd, env=_git_env(cwd), capture_output=True, text=True, timeout=timeout)
 
 
 @contextmanager
@@ -151,8 +188,15 @@ def prepare_initializable_staging(staging: Path, remote_url: str, verify_baselin
             raise RuntimeError("staging origin does not match registered remote")
     elif path.exists() and any(path.iterdir()):
         raise RuntimeError("registered staging is not empty")
-    def checked(*args: str, cwd: Path | None = path) -> subprocess.CompletedProcess[str]:
-        result = run_git(["git", *args], cwd)
+    def checked(*args: str, cwd: Path | None = path, phase: str | None = None) -> subprocess.CompletedProcess[str]:
+        started = time.monotonic()
+        try:
+            result = run_git(["git", *args], cwd)
+        except subprocess.TimeoutExpired as error:
+            label = phase or args[0]
+            raise RuntimeError(f"git {label} timed out after {error.timeout}s") from None
+        if phase:
+            print(f"[INFO] projection staging phase {phase}: {time.monotonic() - started:.2f}s")
         if result.returncode:
             raise RuntimeError(result.stderr.strip() or f"git {args[0]} failed")
         return result
@@ -170,7 +214,7 @@ def prepare_initializable_staging(staging: Path, remote_url: str, verify_baselin
         raise RuntimeError("effective Git checkout or metadata escapes registered staging")
     if checked("remote", "get-url", "--push", "--all", "origin").stdout.splitlines() != [remote_url]:
         raise RuntimeError("staging push URL does not match registered remote")
-    refs = checked("ls-remote", remote_url)
+    refs = checked("ls-remote", remote_url, phase="ls-remote")
     empty = not refs.stdout.strip()
     if not empty and not any(line.split()[-1:] == [f"refs/heads/{branch}"] for line in refs.stdout.splitlines()):
         raise RuntimeError("nonempty remote has no expected branch; audit required")
@@ -192,10 +236,18 @@ def prepare_initializable_staging(staging: Path, remote_url: str, verify_baselin
     cached = run_git(["git", "rev-parse", "--verify", ref], path)
     if cached.returncode or cached.stdout.strip() != remote_head:
         checked("fetch", "--depth=1", "--filter=blob:none", "--no-tags", "origin",
-                f"+refs/heads/{branch}:{ref}")
+                f"+refs/heads/{branch}:{ref}", phase="fetch")
+    else:
+        print("[INFO] projection staging phase fetch: cache-hit (0.00s)")
     if checked("rev-parse", "--verify", ref).stdout.strip() != remote_head:
         raise RuntimeError("remote changed during baseline preparation; retry publication")
-    verify_baseline(path, remote_head)
+    verify_started = time.monotonic()
+    try:
+        verify_baseline(path, remote_head)
+    except subprocess.TimeoutExpired as error:
+        print(f"[INFO] projection staging phase verify_baseline: {time.monotonic() - verify_started:.2f}s (timed out)")
+        raise RuntimeError(f"git verify_baseline timed out after {error.timeout}s") from None
+    print(f"[INFO] projection staging phase verify_baseline: {time.monotonic() - verify_started:.2f}s")
     checked("rm", "-rf", "--ignore-unmatch", ".")
     checked("read-tree", "--empty")
     checked("symbolic-ref", "HEAD", f"refs/heads/{branch}")

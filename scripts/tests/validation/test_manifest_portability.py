@@ -15,7 +15,7 @@ class ManifestPortabilityTests(unittest.TestCase):
         local_fixture_root = Path(tempfile.gettempdir()).resolve() / "workspace-manifest-fixture"
         manifest["session_stores"] = {
             tool: {"data_root": str(local_fixture_root / tool)}
-            for tool in ("claude", "opencode")
+            for tool in ("claude",)
         }
         manifest["output_roots"] = {"workspace": str(local_fixture_root / "output")}
         manifest["packages"].append({"id": "fixture-package", "source_path": "packages/fixture", "shared_path": "packages/fixture/shared", "protocol_manifest": "packages/fixture/protocol.json", "package_catalog": "packages/fixture/catalog.json", "protocol_profile": "generic"})

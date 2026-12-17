@@ -37,7 +37,7 @@ examples, configuration, and dependencies remains part of completing the
 change. Pruning prose must preserve those requirements.
 
 For agent-consumed instructions, use the existing
-[`writing-for-agents`](../../external-skills/content/writing-for-agents/SKILL.md)
+[`writing-for-agents`](../../skills/external/internal/content/writing-for-agents/SKILL.md)
 reference for executable steps, authority boundaries, context pointers, and
 completion criteria. A future editorial skill would focus on human readability
 and explanation quality. Define that distinction before creating it.

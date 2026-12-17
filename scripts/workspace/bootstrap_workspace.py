@@ -64,7 +64,6 @@ def build_result(manifest_path: Path) -> dict[str, Any]:
     }
     # Compatibility aliases for callers written against manifest format 1.0.
     result["codex_skills_root"] = str(platform_roots.get("codex", ""))
-    result["opencode_skills_root"] = str(platform_roots.get("opencode", ""))
     return result
 
 

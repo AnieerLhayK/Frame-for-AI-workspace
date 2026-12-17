@@ -21,6 +21,3 @@ topics:
     - path: USAGE_GUIDES/QUICK_START/codex.md
       layer: usage_guides
       purpose: Codex discovery and loading.
-    - path: USAGE_GUIDES/QUICK_START/opencode.md
-      layer: usage_guides
-      purpose: OpenCode discovery and loading.

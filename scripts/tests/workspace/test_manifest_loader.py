@@ -23,17 +23,17 @@ class ManifestLoaderTests(unittest.TestCase):
 
     def test_aggregates_category_and_active_package_skills(self) -> None:
         self.write_json("workspace_manifest.yaml", {
-            "skill_catalogs": {"skills": "skills", "external-skills": "external-skills"},
+            "skill_catalogs": {"internal": "skills/internal", "external": "skills/external"},
             "packages": [{"id": "demo", "source_path": "packages/demo", "package_catalog": "packages/demo/package_manifest.json"}],
         })
-        self.write_json("skills/catalog.json", {"categories": ["engineering/registry.json"]})
-        (self.root / "skills/engineering/owned").mkdir(parents=True)
-        (self.root / "skills/engineering/owned/SKILL.md").write_text("owned", encoding="utf-8")
-        self.write_json("skills/engineering/registry.json", {
-            "owner": "skills", "category": "engineering",
-            "skills": [{"id": "owned", "source_path": "skills/engineering/owned"}],
+        self.write_json("skills/internal/catalog.json", {"categories": ["engineering/registry.json"]})
+        (self.root / "skills/internal/engineering/owned").mkdir(parents=True)
+        (self.root / "skills/internal/engineering/owned/SKILL.md").write_text("owned", encoding="utf-8")
+        self.write_json("skills/internal/engineering/registry.json", {
+            "owner": "internal", "category": "engineering",
+            "skills": [{"id": "owned", "source_path": "skills/internal/engineering/owned"}],
         })
-        self.write_json("external-skills/catalog.json", {"categories": []})
+        self.write_json("skills/external/catalog.json", {"categories": []})
         self.write_json("packages/demo/package_manifest.json", {
             "package_id": "demo",
             "skills": [
@@ -52,27 +52,43 @@ class ManifestLoaderTests(unittest.TestCase):
 
     def test_rejects_catalog_paths_that_escape_workspace(self) -> None:
         self.write_json("workspace_manifest.yaml", {
-            "skill_catalogs": {"skills": "../outside", "external-skills": "external-skills"},
+            "skill_catalogs": {"internal": "../outside", "external": "skills/external"},
         })
         with self.assertRaisesRegex(ValueError, "escapes Workspace source"):
             load_manifest(self.root / "workspace_manifest.yaml")
 
     def test_rejects_duplicate_ids(self) -> None:
         self.write_json("workspace_manifest.yaml", {
-            "skill_catalogs": {"skills": "skills", "external-skills": "external-skills"},
+            "skill_catalogs": {"internal": "skills/internal", "external": "skills/external"},
             "packages": [],
         })
-        self.write_json("external-skills/catalog.json", {"categories": []})
-        self.write_json("skills/catalog.json", {"categories": ["engineering/registry.json", "governance/registry.json"]})
+        self.write_json("skills/external/catalog.json", {"categories": []})
+        self.write_json("skills/internal/catalog.json", {"categories": ["engineering/registry.json", "governance/registry.json"]})
         for category in ("engineering", "governance"):
-            skill_root = self.root / f"skills/{category}/same"
+            skill_root = self.root / f"skills/internal/{category}/same"
             skill_root.mkdir(parents=True)
             (skill_root / "SKILL.md").write_text("same", encoding="utf-8")
-            self.write_json(f"skills/{category}/registry.json", {
-                "owner": "skills", "category": category,
-                "skills": [{"id": "same", "source_path": f"skills/{category}/same"}],
+            self.write_json(f"skills/internal/{category}/registry.json", {
+                "owner": "internal", "category": category,
+                "skills": [{"id": "same", "source_path": f"skills/internal/{category}/same"}],
             })
         with self.assertRaisesRegex(ValueError, "duplicate registered skill id"):
+            load_manifest(self.root / "workspace_manifest.yaml")
+
+    def test_rejects_catalog_source_traversal_across_owners(self) -> None:
+        self.write_json("workspace_manifest.yaml", {
+            "skill_catalogs": {"internal": "skills/internal", "external": "skills/external"},
+            "packages": [],
+        })
+        (self.root / "skills/external/engineering/tdd").mkdir(parents=True)
+        (self.root / "skills/external/engineering/tdd/SKILL.md").write_text("tdd", encoding="utf-8")
+        self.write_json("skills/external/catalog.json", {"categories": []})
+        self.write_json("skills/internal/catalog.json", {"categories": ["engineering/registry.json"]})
+        self.write_json("skills/internal/engineering/registry.json", {
+            "owner": "internal", "category": "engineering",
+            "skills": [{"id": "tdd", "source_path": "skills/internal/engineering/../../external/engineering/tdd"}],
+        })
+        with self.assertRaisesRegex(ValueError, "wrong catalog owner"):
             load_manifest(self.root / "workspace_manifest.yaml")
 
     def test_legacy_manifest_is_returned_without_catalog_changes(self) -> None:

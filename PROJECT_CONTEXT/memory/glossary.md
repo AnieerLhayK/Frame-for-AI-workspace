@@ -189,7 +189,7 @@ The place for lessons that might affect generator or shared protocol design afte
 
 ## skill catalog
 
-An owner-local index of skill registrations. Standalone catalogs group category registries under `skills/` or `external-skills/`; each package owns its `package_manifest.json`. Catalogs preserve registration metadata close to the sources they govern.
+An owner-local index of skill registrations. Standalone catalogs group category registries under `skills/` or `skills/external/`; each package owns its `package_manifest.json`. Catalogs preserve registration metadata close to the sources they govern.
 
 ## manifest loader
 

@@ -6,20 +6,15 @@ topics:
     - platform loading
     - skill loading
     - Codex loading
-    - OpenCode loading
     - Hermes loading
     - Hermes skills
     - 平台加载
     - skill 加载
     - Codex 技能加载
-    - OpenCode 技能加载
     entries:
     - path: USAGE_GUIDES/QUICK_START/codex.md
       layer: usage_guides
       purpose: Current Codex skill discovery and invocation guidance.
-    - path: USAGE_GUIDES/QUICK_START/opencode.md
-      layer: usage_guides
-      purpose: Current OpenCode skill discovery and invocation guidance.
     - path: USAGE_GUIDES/QUICK_START/hermes.md
       layer: usage_guides
       purpose: Current Hermes skill discovery, deployment, and invocation guidance.

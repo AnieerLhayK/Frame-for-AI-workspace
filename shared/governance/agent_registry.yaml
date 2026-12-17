@@ -54,7 +54,7 @@ agents:
       boundary: external
     lifecycle:
       owner: user
-      reviewed_at: "2026-06-20T18:30:00+08:00"
+      reviewed_at: "2026-12-15T10:36:00+08:00"
       expires_at: null
     active_lease_refs: []
 
@@ -78,7 +78,6 @@ agents:
     path_scopes:
       - packages/**
       - skills/**
-      - external-skills/**
       - PROJECT_CONTEXT/tasks/records/**
       - PROJECT_CONTEXT/tasks/ledger/**
       - reports/agent-requests/**
@@ -100,48 +99,6 @@ agents:
     lifecycle:
       owner: user
       reviewed_at: "2026-12-14T13:45:00+08:00"
-      expires_at: null
-    active_lease_refs: []
-
-  opencode:
-    id: opencode
-    display_name: OpenCode
-    aliases: []
-    identity_kind: agent
-    host:
-      id: opencode
-      kind: cli
-    status: active
-    registration_type: permanent
-    role: record_producer
-    trust_source: workspace_migration
-    capabilities:
-      inherit_role: true
-      allow: []
-    path_scopes:
-      - packages/character-system/reports/runtime-loop/diagnoses/**
-      - packages/character-system/reports/runtime-loop/handoffs/**
-      - packages/character-system/reports/runtime-loop/ledgers/diagnosis_ledger.md
-      - reports/opencode/**
-      - reports/agent-requests/**
-    platforms:
-      - id: opencode
-        manifest_ref: platform_roots.opencode
-    skill_access:
-      mode: manifest_exposures
-      platforms:
-        - opencode
-    storage:
-      boundary: external
-      data_root: "${DATA_ROOT}/opencode"
-      cache_root: "${DATA_ROOT}/opencode/cache"
-    session_store:
-      mode: manifest_ref
-      manifest_ref: session_stores.opencode
-      boundary: external
-    lifecycle:
-      owner: user
-      reviewed_at: "2026-06-20T18:30:00+08:00"
       expires_at: null
     active_lease_refs: []
 
@@ -181,7 +138,7 @@ agents:
       boundary: external
     lifecycle:
       owner: user
-      reviewed_at: "2026-06-20T18:30:00+08:00"
+      reviewed_at: "2026-12-15T10:36:00+08:00"
       expires_at: null
     active_lease_refs: []
 
@@ -216,7 +173,7 @@ agents:
       boundary: external
     lifecycle:
       owner: user
-      reviewed_at: "2026-08-17T19:00:00+08:00"
+      reviewed_at: "2026-12-15T21:53:00+08:00"
       expires_at: null
     unresolved:
       - Official Desktop replaced the retired Web and workspace-pilot entrypoints
@@ -256,7 +213,7 @@ agents:
       boundary: external
     lifecycle:
       owner: user
-      reviewed_at: "2026-11-12T16:00:00+08:00"
+      reviewed_at: "2026-12-15T21:53:00+08:00"
       expires_at: null
     unresolved:
       - CLI Workspace writes are bounded by the workspace-write sandbox and
@@ -305,13 +262,54 @@ agents:
     storage:
       boundary: external
       data_root: "${DATA_ROOT}/doubao/desktop/User Data"
-      cache_root: unconfirmed
+      cache_root: "${DATA_ROOT}/doubao/desktop/User Data/Default/Cache"
     session_store:
       mode: platform_managed
       boundary: external
     lifecycle:
       owner: user
-      reviewed_at: "2026-11-18T16:58:52+08:00"
+      reviewed_at: "2026-12-15T10:36:00+08:00"
+      expires_at: null
+    active_lease_refs: []
+
+  antigravity:
+    id: antigravity
+    display_name: Google Antigravity
+    aliases: []
+    identity_kind: agent
+    host:
+      id: antigravity
+      kind: desktop_and_cli
+    status: active
+    registration_type: permanent
+    role: basic_developer
+    trust_source: user_approved
+    capabilities:
+      inherit_role: true
+      allow: []
+    path_scopes:
+      - packages/**
+      - skills/**
+      - PROJECT_CONTEXT/tasks/records/**
+      - PROJECT_CONTEXT/tasks/ledger/**
+      - reports/agent-requests/**
+    platforms:
+      - id: antigravity
+        manifest_ref: platform_roots.antigravity
+    skill_access:
+      mode: manifest_exposures
+      platforms:
+        - antigravity
+    storage:
+      boundary: external
+      data_root: "${DATA_ROOT}/antigravity/home"
+      cache_root: "${DATA_ROOT}/antigravity/home/cache"
+    session_store:
+      mode: platform_managed
+      boundary: external
+    lifecycle:
+      owner: user
+      reviewed_at: "2026-12-15T13:29:06+08:00"
       expires_at: null
     active_lease_refs: []
 

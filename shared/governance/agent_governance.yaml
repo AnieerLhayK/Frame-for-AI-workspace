@@ -85,7 +85,6 @@ surface_classes:
       - .claude/rules/**
       - .claude/settings*.json
       - .claude/project-boundary.json
-      - .opencode/**
       - .hermes/**
       - shared/governance/**
       - shared/schemas/**
@@ -117,7 +116,7 @@ surface_classes:
       - scripts/publishing/**
       - scripts/platform/**
       - scripts/validation/**
-      - skills/governance/far-repo-governor/**
+      - skills/internal/governance/far-repo-governor/**
       - .gitignore
       - .gitattributes
       - pytest.ini
@@ -150,7 +149,6 @@ surface_classes:
       - packages/character-system/reports/runtime-loop/patches/**
       - packages/character-system/reports/runtime-loop/validations/**
       - packages/character-system/reports/runtime-loop/generalization_backlog/**
-      - reports/opencode/**
   - id: agent_experiment_record
     required_capability: record_write
     path_patterns:
@@ -170,7 +168,6 @@ surface_classes:
       - ARCHITECTURE.md
       - README.md
       - README.zh-CN.md
-      - external-skills/**
       - PROJECT_CONTEXT/memory/**
       - PROJECT_CONTEXT/reports/**
       - PROJECT_CONTEXT/knowledge/**
@@ -209,8 +206,8 @@ managed_platform_publishers:
     staging_path: ${DATA_ROOT}/codex/cache/staging/Anieer_skills
     remote_urls:
       - git@github.com:AnieerLhayK/Anieer_skills.git
-    contract_file: skills/governance/far-repo-governor/references/skill-collection.contract.json
-    license_file: skills/governance/far-repo-governor/assets/licenses/MIT.txt
+    contract_file: skills/internal/governance/far-repo-governor/references/skill-collection.contract.json
+    license_file: skills/internal/governance/far-repo-governor/assets/licenses/MIT.txt
 
 change_risk_policy:
   elevated_path_patterns:

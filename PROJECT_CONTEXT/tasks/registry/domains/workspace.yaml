@@ -357,7 +357,7 @@ tasks:
     - scripts/tests/workspace/test_agent_governance.py
     ignore:
     - reports/
-    - external-skills/
+    - skills/external/
     - mcp/
     tool_profile: workspace_maintenance
     ledger: true

@@ -6,7 +6,6 @@
 
 - Codex：[快速入门](QUICK_START/codex.md)
 - Claude Code：[项目切换](QUICK_START/claude_code.md)
-- OpenCode：[快速入门](QUICK_START/opencode.md)
 - Hermes：[快速入门](QUICK_START/hermes.md)
 - 工作区维护：[CLI 指南](QUICK_START/workspace_cli.md)
 

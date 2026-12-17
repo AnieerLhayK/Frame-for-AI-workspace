@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.workspace.session_continuity import run_audit
+from scripts.workspace.session_continuity import audit_migration, run_audit
 
 
 class SessionContinuityTests(unittest.TestCase):
@@ -185,3 +185,62 @@ class SessionContinuityTests(unittest.TestCase):
                 workspace_root=root,
             )
         self.assertEqual(payload["status"], "ERROR")
+
+    def test_claude_only_passes_while_missing_claude_warns(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            workspace = root / "workspace"
+            (workspace / "packages" / "demo").mkdir(parents=True)
+
+            claude_root = root / "claude"
+            claude_bucket = claude_root / "projects" / "workspace"
+            claude_bucket.mkdir(parents=True)
+            (claude_bucket / "session.jsonl").write_text("{}\n", encoding="utf-8")
+
+            claude_backup = root / "claude-backup"
+            backup_bucket = claude_backup / "workspace"
+            backup_bucket.mkdir(parents=True)
+            (backup_bucket / "session.jsonl").write_text("{}\n", encoding="utf-8")
+            (claude_backup / "SHA256.json").write_text(
+                json.dumps(
+                    {
+                        "workspace/session.jsonl": hashlib.sha256(
+                            (backup_bucket / "session.jsonl").read_bytes()
+                        ).hexdigest()
+                    }
+                ),
+                encoding="utf-8",
+            )
+            (claude_backup / "migration-map.json").write_text("{}", encoding="utf-8")
+
+            manifest = {
+                "session_stores": {
+                    "claude": {
+                        "data_root": str(claude_root),
+                        "projects_path": "projects",
+                    }
+                }
+            }
+            claude_only_migration = {
+                "id": "retired-opencode",
+                "workspace_root": str(workspace),
+                "path_mappings": [{"old": "old/demo", "new": "packages/demo"}],
+                "claude": {
+                    "project_bucket": "workspace",
+                    "backup_path": str(claude_backup),
+                    "expected_transcript_files": 1,
+                },
+            }
+            missing_claude_migration = {
+                "id": "missing-claude",
+                "workspace_root": str(workspace),
+                "path_mappings": [{"old": "old/demo", "new": "packages/demo"}],
+            }
+
+            claude_only = audit_migration(manifest, claude_only_migration, workspace)
+            missing_claude = audit_migration(manifest, missing_claude_migration, workspace)
+
+        self.assertEqual(claude_only["status"], "PASS")
+        self.assertEqual(claude_only["claude"]["status"], "PASS")
+        self.assertEqual(missing_claude["status"], "WARN")
+        self.assertEqual(missing_claude["claude"]["status"], "NOT_RECORDED")

@@ -21,7 +21,6 @@
   "platform_roots": {
     "codex": "${DATA_ROOT}/codex/skills",
     "claude": "${USER_HOME}/.claude/skills",
-    "opencode": "${USER_HOME}/.config/opencode/skills",
     "hermes": "${DATA_ROOT}/hermes/skills"
   },
   "session_stores": {
@@ -29,11 +28,6 @@
       "data_root": "${DATA_ROOT}/claude",
       "projects_path": "projects",
       "project_identity": "workspace-root"
-    },
-    "opencode": {
-      "data_root": "${DATA_ROOT}/opencode/current-share",
-      "database_path": "opencode.db",
-      "project_identity": "git-worktree"
     }
   },
   "output_roots": {
@@ -45,7 +39,7 @@
   "external_roots": {
     "research": "${DATA_ROOT}/research",
     "raw_skills": "${DATA_ROOT}/research/skills",
-    "adapted_skills": "${WORKSPACE_ROOT}/external-skills"
+    "adapted_skills": "${WORKSPACE_ROOT}/skills/external"
   },
   "shared": {
     "id": "shared",

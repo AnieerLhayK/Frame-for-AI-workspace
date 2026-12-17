@@ -3,7 +3,6 @@
   "allowed_top_level": [
     "packages",
     "skills",
-    "external-skills",
     "PROJECT_CONTEXT",
     "reports"
   ],
