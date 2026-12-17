@@ -10,7 +10,9 @@ import argparse, json, subprocess
 from pathlib import Path
 
 from scripts.workspace.runtime import WORKSPACE_ROOT as ROOT
-from scripts.workspace.agent_governance import check_delivery_access, load_manifest, load_yaml, require_task_actor
+from scripts.workspace.governance.actors import require_task_actor
+from scripts.workspace.governance.configuration import load_manifest, load_yaml
+from scripts.workspace.governance.integration import check_delivery_access
 from scripts.workspace.task_records import active_registration, read_record, records, validate_record
 STRUCTURED = (".json", ".yaml", ".yml")
 POLICY_PATH = ROOT / "shared" / "governance" / "agent_governance.yaml"

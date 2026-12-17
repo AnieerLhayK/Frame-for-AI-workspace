@@ -100,15 +100,20 @@ surface_classes:
       - scripts/workspace/*guard*.py
       - scripts/workspace/merge_safety.py
       - scripts/workspace/task_records.py
+      - scripts/workspace/tasks/**
       - scripts/workspace/task_plans.py
       - scripts/workspace/task_ledger.py
       - scripts/workspace/workspace_cli.py
+      - scripts/workspace/cli/arguments.py
+      - scripts/workspace/cli/commands.py
       - scripts/workspace/workspace_launcher.py
       - scripts/workspace/bootstrap_workspace.py
       - scripts/workspace/skill_lifecycle.py
+      - scripts/workspace/skills/**
       - scripts/workspace/verify_change_scope.py
       - scripts/workspace/workflow_check.py
       - scripts/workspace/resolve_task_context.py
+      - scripts/workspace/context/**
       - scripts/workspace/plan_change_surface.py
       - scripts/workspace/runtime.py
       - scripts/workspace/manifest_loader.py
@@ -223,6 +228,9 @@ change_risk_policy:
     - PROJECT_CONTEXT/governance/change_surface_policy.md
     - .claude/**
     - scripts/workspace/agent_governance.py
+    - scripts/workspace/governance/**
+    - scripts/workspace/context/**
+    - scripts/workspace/tasks/risk.py
     - scripts/workspace/resolve_task_context.py
     - scripts/workspace/plan_change_surface.py
     - scripts/workspace/verify_change_scope.py

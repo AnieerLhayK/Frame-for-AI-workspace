@@ -160,12 +160,12 @@ def validate() -> bool:
 
 def sync_records(*, task_id: str | None = None, day: str | None = None) -> list[str]:
     """Backfill finalized task records, optionally for one task or one day."""
-    from scripts.workspace import task_records
+    from scripts.workspace import task_record_store
 
     target_day = dt.date.fromisoformat(day) if day else None
     synced: list[str] = []
-    for path in sorted(task_records.RECORD_ROOT.glob("*/*/*/TASK-*.json")):
-        record_path, record = task_records.read_record(path.stem)
+    for path in sorted(task_record_store.RECORD_ROOT.glob("*/*/*/TASK-*.json")):
+        record_path, record = task_record_store.read_record(path.stem)
         if task_id and record["task_id"] != task_id:
             continue
         if target_day and record_day(record) != target_day:

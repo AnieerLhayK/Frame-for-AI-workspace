@@ -311,9 +311,9 @@ def record_execution_outcome(plan_id: str, task_id: str, task_status: str) -> di
 
 def require_write_authorization(record_id: str) -> None:
     """PLAN mutations share the normal TASK write gate; plans grant nothing."""
-    from scripts.workspace import task_records
+    from scripts.workspace import task_record_store
 
-    task_records.active_registration(record_id, "workspace_write")
+    task_record_store.active_registration(record_id, "workspace_write")
 
 
 def main() -> int:

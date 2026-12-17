@@ -342,6 +342,7 @@ def run_tests(root: Path) -> list[str]:
                 "scripts/tests/workspace/test_hermes_workspace_guard.py",
                 "scripts/tests/platform/test_platform_agent_guards.py",
                 "scripts/tests/workspace/test_agent_governance.py",
+                "scripts/tests/workspace/test_governance_audit.py",
                 "scripts/tests/workspace/test_verify_change_scope.py",
                 "scripts/tests/workspace/test_workspace_health.py",
             }

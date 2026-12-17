@@ -8,7 +8,7 @@ import os
 import shlex
 
 from scripts.workspace import task_records
-from scripts.workspace.agent_governance import require_task_actor
+from scripts.workspace.governance.actors import require_task_actor
 
 
 def session_record(session_id: str, explicit: str | None = None) -> str:

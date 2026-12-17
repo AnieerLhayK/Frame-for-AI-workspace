@@ -62,6 +62,10 @@ tasks:
     - shared/workspace/workspace_policy.md
     - AGENTS.md
     optional:
+    - relevant governance implementation for github_ci_governance in scripts/workspace/governance/access.py, scripts/workspace/governance/paths.py.
+    - scripts/reporting/ci_results.py
+    - scripts/reporting/ci_actions.py
+    - scripts/tests/reporting/test_ci_actions.py
     - .github/workflows/
     - scripts/reporting/ci_run.py
     - scripts/tests/workspace/test_skill_lifecycle.py
@@ -79,6 +83,7 @@ tasks:
       required_warn_tokens: 18000
       expanded_warn_tokens: 24000
     write_scope:
+    - scripts/reporting/ci_results.py
     - .github/workflows/ci.yml
     - scripts/requirements-ci.in
     - scripts/requirements-ci-linux.txt
@@ -92,6 +97,8 @@ tasks:
     - scripts/reporting/ci_run.py
     - scripts/tests/reporting/test_ci_run.py
     - scripts/workspace/agent_governance.py
+    - scripts/workspace/governance/access.py
+    - scripts/workspace/governance/paths.py
     - scripts/tests/workspace/test_agent_governance.py
     - scripts/tests/workspace/test_disk_scan_cleanup.py
     - scripts/tests/workspace/test_workspace_cli.py
@@ -316,6 +323,7 @@ tasks:
     - scripts/workspace/skill_lifecycle.py
     - scripts/tests/workspace/test_skill_lifecycle.py
     optional:
+    - scripts/workspace/skills/contracts.py
     - scripts/workspace/workspace_cli.py
     - scripts/tests/workspace/test_workspace_cli.py
     - scripts/platform/setup_links.ps1
@@ -335,6 +343,7 @@ tasks:
       required_warn_tokens: 9000
       expanded_warn_tokens: 16000
     write_scope:
+    - scripts/workspace/skills/contracts.py
     - PROJECT_CONTEXT/tasks/registry/index.yaml
     - PROJECT_CONTEXT/tasks/ledger/README.md
     - README.md

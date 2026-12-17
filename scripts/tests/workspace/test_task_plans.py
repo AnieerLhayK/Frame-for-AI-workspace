@@ -92,7 +92,7 @@ class TaskPlansTests(unittest.TestCase):
         self.assertIn(plan["plan_id"], result["failures"])
 
     def test_mutation_gate_uses_an_active_workspace_write_record(self) -> None:
-        with patch("scripts.workspace.task_records.active_registration") as registration:
+        with patch("scripts.workspace.task_record_store.active_registration") as registration:
             task_plans.require_write_authorization("TASK-20260901-001")
         registration.assert_called_once_with("TASK-20260901-001", "workspace_write")
 

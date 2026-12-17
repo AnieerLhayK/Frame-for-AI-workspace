@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
-from scripts.workspace.agent_governance import POLICY_PATH, load_yaml
+from scripts.workspace.governance.configuration import POLICY_PATH, load_yaml
 from scripts.workspace.runtime import WORKSPACE_ROOT
 
 

@@ -52,6 +52,8 @@ tasks:
     - scripts/workspace/workspace_cli.py
     - scripts/tests/workspace/test_workspace_cli.py
     optional:
+    - scripts/workspace/cli/arguments.py
+    - scripts/workspace/cli/commands.py
     - README.md
     - USAGE_GUIDES/QUICK_START/
     - scripts/workspace/resolve_task_context.py
@@ -68,6 +70,8 @@ tasks:
     tool_profile: workspace_maintenance
     ledger: true
     write_scope:
+    - scripts/workspace/cli/arguments.py
+    - scripts/workspace/cli/commands.py
     - PROJECT_CONTEXT/tasks/registry/index.yaml
     - PROJECT_CONTEXT/tasks/ledger/README.md
     - README.md
@@ -271,6 +275,7 @@ tasks:
     - scripts/workspace/workspace_health.py
     - scripts/tests/workspace/test_workspace_health.py
     optional:
+    - scripts/workspace/cli/health_output.py
     - scripts/workspace/workspace_cli.py
     - scripts/tests/workspace/test_workspace_cli.py
     - scripts/workspace/workspace_health.py
@@ -288,6 +293,7 @@ tasks:
     tool_profile: workspace_maintenance
     ledger: true
     write_scope:
+    - scripts/workspace/cli/health_output.py
     - README.md
     - PROJECT_CONTEXT/tasks/registry/index.yaml
     - PROJECT_CONTEXT/tasks/ledger/README.md
@@ -353,6 +359,7 @@ tasks:
     - scripts/workspace/task_record_store.py
     - scripts/tests/workspace/test_task_records.py
     optional:
+    - relevant governance implementation for task_record_storage_refactor in scripts/workspace/governance/actors.py, scripts/workspace/governance/audit.py, scripts/workspace/governance/surfaces.py.
     - scripts/workspace/agent_governance.py
     - scripts/tests/workspace/test_agent_governance.py
     ignore:
@@ -368,6 +375,9 @@ tasks:
     - scripts/workspace/task_records.py
     - scripts/workspace/task_record_store.py
     - scripts/workspace/agent_governance.py
+    - scripts/workspace/governance/actors.py
+    - scripts/workspace/governance/audit.py
+    - scripts/workspace/governance/surfaces.py
     - scripts/tests/workspace/test_task_records.py
     - scripts/tests/workspace/test_task_record_store.py
     - scripts/tests/workspace/test_agent_governance.py

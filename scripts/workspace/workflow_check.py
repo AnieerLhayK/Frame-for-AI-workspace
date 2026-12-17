@@ -14,13 +14,12 @@ from scripts.workspace.task_records import (
 )
 from scripts.workspace.verify_change_scope import WORKSPACE_ROOT, verify_changes
 
-
 CommandRunner = Callable[[Sequence[str]], subprocess.CompletedProcess[str]]
 
 
 def registration_scopes(registration: dict[str, Any], record_id: str) -> list[str]:
     scopes = [registration["path"]]
-    from scripts.workspace import task_records, task_record_store
+    from scripts.workspace import task_record_store, task_records
     record_path = Path(registration["path"])
     if task_records.PRIVATE_STORAGE_ACTIVE and record_path.is_absolute() and record_path.resolve().is_relative_to(task_record_store.RECORD_ROOT.resolve()):
         from scripts.workspace.task_records import private_review_receipt_path
@@ -84,23 +83,23 @@ def batch_member_metadata(record_id: str) -> tuple[dict[str, Any], dict[str, Any
 
 
 def load_worktree_leases(paths: Sequence[Path], record_id: str, owner: dict[str, Any]) -> list[dict[str, Any]]:
-    from scripts.workspace import agent_governance as governance
+    from scripts.workspace.governance import configuration, lease_validation
 
     if not owner.get("agent") or not owner.get("session_id"):
         raise ValueError("worktree lease verification requires a TASK with a Workspace session owner")
-    policy = governance.load_yaml(governance.POLICY_PATH)
+    policy = configuration.load_yaml(configuration.POLICY_PATH)
     store = Path(policy["lease_policy"]["external_store"]).resolve(strict=True)
     leases = []
     for path in paths:
         if not path.is_absolute() or path.parent != store or path.resolve() != path or path.suffix != ".json":
             raise ValueError("supply an absolute lease file in the registered lease store")
-        lease = governance.load_yaml(path)
+        lease = configuration.load_yaml(path)
         if (lease.get("lease_id") != path.stem
                 or lease.get("task_id") != record_id
                 or lease.get("agent") != owner["agent"]
                 or lease.get("session_id") != owner["session_id"]):
             raise ValueError("lease must belong to the active TASK, actor and session")
-        validation = governance.validate_lease(policy, lease)
+        validation = lease_validation.validate_lease(policy, lease)
         if not validation["active"]:
             raise ValueError("lease is inactive or invalid: " + "; ".join(validation["errors"]))
         if lease.get("isolation", {}).get("mode") != "worktree":
@@ -135,8 +134,9 @@ def check_workflow(
                 record_id, "workspace_write", allow_external_origin=True,
                 expected_task_type=task_id, expected_bindings=bindings,
             )
+            from scripts.workspace.governance.configuration import load_registry
+            from scripts.workspace.governance.registration import find_registration
             from scripts.workspace.task_records import read_record
-            from scripts.workspace.agent_governance import find_registration, load_registry
             _, owned_record = read_record(record_id)
             owner_agent = (owned_record.get("owner") or owned_record.get("origin") or {}).get("agent")
             if owner_agent:

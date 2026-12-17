@@ -19,10 +19,9 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 
-from scripts.workspace import agent_governance as governance
+from scripts.workspace.governance import access, actors, configuration, surfaces
 from scripts.workspace.plan_change_surface import resolve_task
 from scripts.workspace.verify_change_scope import scope_matches
-
 
 ENTRIES = {"antigravity-app", "antigravity-ide", "antigravity-vscode", "antigravity-cli"}
 MAX_FILE_BYTES = 2 * 1024 * 1024
@@ -44,22 +43,22 @@ class LaunchBinding:
 def task_allows_write(binding: LaunchBinding, target: Path) -> None:
     if not binding.task_id:
         raise ValueError("An active TASK is required")
-    registration = governance.active_external_registration(
+    registration = actors.active_external_registration(
         binding.task_id, agent=binding.agent, client_root=str(binding.client_root)
     )
-    policy = governance.load_yaml(governance.POLICY_PATH)
-    manifest = governance.load_manifest()
-    surface = governance.classify_path(policy, manifest, str(target))
+    policy = configuration.load_yaml(configuration.POLICY_PATH)
+    manifest = configuration.load_manifest()
+    surface = surfaces.classify_path(policy, manifest, str(target))
     relative = surface["workspace_relative"]
     if not relative or surface.get("requires_external_write"):
         raise ValueError("The writer is limited to workspace_write targets")
     task = resolve_task(registration["task_type"], registration["origin"].get("bindings", []))
     if not any(scope_matches(relative, pattern) for pattern in task["context"]["write_scope"]):
         raise ValueError("Target is outside the active TASK write scope")
-    lease = governance.load_yaml(binding.lease_path) if binding.lease_path else None
+    lease = configuration.load_yaml(binding.lease_path) if binding.lease_path else None
     if lease is not None and lease.get("task_id") != binding.task_id:
         raise ValueError("The lease is for a different TASK")
-    decision = governance.check_access(
+    decision = access.check_access(
         policy, manifest, agent_name=binding.agent, operation="write",
         raw_path=str(target), lease=lease,
     )
@@ -266,7 +265,7 @@ def main() -> None:
     if (binding.agent not in ENTRIES or writer_sid != binding.writer_sid
             or (writer_sid != "S-1-5-19" and not writer_sid.startswith("S-1-5-80-"))):
         parser.error("The entry or Windows writer identity does not match the protected launch")
-    writer = GuardedWriter(binding, governance.WORKSPACE_ROOT)
+    writer = GuardedWriter(binding, configuration.WORKSPACE_ROOT)
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", port))
         listener.listen()

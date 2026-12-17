@@ -144,6 +144,7 @@ EXCLUDED_PATHS = {
     # These tests exercise private platform hooks, character paths, or local
     # governance registrations that are intentionally absent from Frame.
     "scripts/tests/workspace/test_agent_governance.py",
+    "scripts/tests/workspace/test_governance_audit.py",
     "scripts/tests/workspace/test_hermes_workspace_guard.py",
     # Owner-local deployment and skill cleanup depend on installations and
     # private skill registrations, neither of which Frame distributes.
@@ -256,6 +257,7 @@ SCRUB_FILES: set[str] = {
     "scripts/tests/workspace/test_hermes_workspace_guard.py",
     "scripts/tests/workspace/test_workspace_health.py",
     "scripts/tests/workspace/test_agent_governance.py",
+    "scripts/tests/workspace/test_governance_audit.py",
     ".claude/rules/workspace-boundary.md",
     "scripts/publishing/sync_public_repo.py",
     "WORKSPACE_ENGINEERING/PUBLISH.md",

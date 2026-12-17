@@ -55,6 +55,8 @@ class TaskRecordsTests(unittest.TestCase):
             (root / "scripts" / "__init__.py").write_text("", encoding="utf-8")
             (package / "__init__.py").write_text("", encoding="utf-8")
             source = Path(task_records.__file__).parent
+            (package / "tasks").mkdir()
+            shutil.copyfile(source / "tasks/usage.py", package / "tasks/usage.py")
             for name in ("runtime.py", "project_context.py", "task_record_store.py", "task_records.py", "task_plans.py", "task_ledger.py"):
                 shutil.copyfile(source / name, package / name)
             (root / "workspace_manifest.yaml").write_text(json.dumps({
@@ -216,7 +218,7 @@ class TaskRecordsTests(unittest.TestCase):
             args.approval_evidence = "chat:explicit-batch-approval"
             args.governance_approver = "codex"
             args.approver_record_id = "TASK-20261002-002"
-            with patch("scripts.workspace.agent_governance.require_task_actor", side_effect=ValueError("task owner mismatch")):
+            with patch("scripts.workspace.governance.actors.require_task_actor", side_effect=ValueError("task owner mismatch")):
                 with self.assertRaisesRegex(ValueError, "owner"):
                     task_records.add_merge_review_note(args)
             write.assert_not_called()

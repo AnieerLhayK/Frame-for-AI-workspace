@@ -1,5 +1,37 @@
 # Canonical task definitions for the PROJECT_CONTEXT task domain.
 tasks:
+  scripts_architecture_refactor:
+    use_when:
+    - Moving implementation across script domains while preserving CLI, MCP and policy behavior.
+    use_when_zh:
+    - 跨脚本域拆分实现并保持命令行、MCP 和策略行为不变。
+    required:
+    - ARCHITECTURE.md
+    - scripts/workspace/runtime.py
+    - scripts/reporting/ci_run.py
+    optional:
+    - Load affected module, its consumers and contract tests before each extraction.
+    ignore:
+    - private corpus material
+    tool_profile: workspace_maintenance
+    ledger: true
+    budget:
+      required_warn_tokens: 18000
+      expanded_warn_tokens: 24000
+    write_scope:
+    - scripts/workspace/
+    - scripts/validation/
+    - scripts/publishing/
+    - scripts/reporting/
+    - scripts/platform/
+    - scripts/mcp/
+    - scripts/tests/
+    - ARCHITECTURE.md
+    - ARCHITECTURE.zh-CN.md
+    validation:
+    - python -m compileall -q scripts
+    - python -m scripts.reporting.ci_run
+    - git diff --check
   agent_governance_update:
     use_when:
     - Changing agent registration, lifecycle, roles, workspace surface classifications,
@@ -14,6 +46,7 @@ tasks:
     - scripts/workspace/agent_governance.py
     - scripts/workspace/governance/
     optional:
+    - scripts/tests/workspace/test_governance_audit.py
     - selected merge, task-record, scope or workflow source and focused tests when changing those mechanisms
     - task-record tests when changing task-record behavior
     - selected CLI delegation when changing command dispatch
@@ -33,6 +66,7 @@ tasks:
       expanded_warn_tokens: 75000
       hard_max_tokens: 75000
     write_scope:
+    - scripts/tests/workspace/test_governance_audit.py
     - workspace_manifest.yaml
     - shared/
     - reports/agent-requests/
@@ -74,7 +108,7 @@ tasks:
     - reports/current/manifest_validation_report.md
     - reports/current/protocol_validation_report.md
     validation:
-    - python -m unittest scripts.tests.workspace.test_agent_governance scripts.tests.workspace.test_merge_safety
+    - python -m unittest scripts.tests.workspace.test_agent_governance scripts.tests.workspace.test_governance_audit scripts.tests.workspace.test_merge_safety
       scripts.tests.workspace.test_task_records scripts.tests.workspace.test_workspace_cli
     - python -m pytest -q scripts/tests/publishing/test_publish_policy.py scripts/tests/publishing/test_publish_rendering.py scripts/tests/publishing/test_publish_projection.py scripts/tests/publishing/test_publish_chatty_ch_system.py
     - python -m scripts.workspace.workspace_cli agent status
@@ -95,6 +129,7 @@ tasks:
     - shared/governance/agent_registry.yaml
     - shared/schemas/agent_registration.schema.json
     optional:
+    - relevant governance implementation for agent_registry_update in scripts/workspace/governance/registration.py.
     - agent registration validator and focused tests when changing validator behavior
     - shared/governance/agent_governance_policy.md
     ignore:
@@ -112,6 +147,7 @@ tasks:
     - shared/governance/agent_registry.yaml
     - shared/schemas/agent_registration.schema.json
     - scripts/workspace/agent_governance.py
+    - scripts/workspace/governance/registration.py
     - scripts/tests/workspace/test_agent_governance.py
     - PROJECT_CONTEXT/tasks/records/**
     - PROJECT_CONTEXT/tasks/ledger/**
@@ -133,6 +169,7 @@ tasks:
     - scripts/workspace/workspace_cli.py
     - scripts/tests/workspace/test_workspace_cli.py
     optional:
+    - scripts/workspace/tasks/risk.py
     - AGENTS.md
     - USAGE_GUIDES/QUICK_START/workspace_cli.md
     - WORKSPACE_ENGINEERING/methods/governance_patterns.md
@@ -149,6 +186,7 @@ tasks:
       required_warn_tokens: 16000
       expanded_warn_tokens: 22000
     write_scope:
+    - scripts/workspace/tasks/risk.py
     - AGENTS.md
     - PROJECT_CONTEXT/governance/change_surface_policy.md
     - PROJECT_CONTEXT/tasks/registry/index.yaml
@@ -357,7 +395,11 @@ tasks:
     - shared/governance/agent_registry.yaml
     - workspace_manifest.yaml
     - scripts/workspace/agent_governance.py
-    - scripts/workspace/agent_governance.py
+    - scripts/workspace/governance/access.py
+    - scripts/workspace/governance/actors.py
+    - scripts/workspace/governance/delivery.py
+    - scripts/workspace/governance/surfaces.py
+    - scripts/workspace/governance/lease_validation.py
     - scripts/workspace/hermes_workspace_guard.py
     - scripts/workspace/verify_change_scope.py
     - scripts/workspace/workflow_check.py
@@ -402,7 +444,11 @@ tasks:
     - shared/governance/agent_governance.yaml
     - shared/governance/agent_registry.yaml
     - scripts/workspace/agent_governance.py
-    - scripts/workspace/agent_governance.py
+    - scripts/workspace/governance/access.py
+    - scripts/workspace/governance/actors.py
+    - scripts/workspace/governance/delivery.py
+    - scripts/workspace/governance/surfaces.py
+    - scripts/workspace/governance/lease_validation.py
     - scripts/workspace/hermes_workspace_guard.py
     - scripts/workspace/verify_change_scope.py
     - scripts/workspace/workflow_check.py
@@ -471,7 +517,7 @@ tasks:
     - <target-runtime-guard>
     - <target-runtime-guard-test>
     optional:
-    - relevant central dispatch implementation in scripts/workspace/agent_governance.py when changing its contract
+    - relevant guard authorization rules in scripts/workspace/governance/access.py and command handling in scripts/workspace/agent_governance.py
     ignore:
     - agent registration schema
     - public publishers

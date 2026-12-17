@@ -751,6 +751,9 @@ tasks:
     - shared/workspace/workspace_policy.md
     - shared/governance/agent_governance_policy.md
     optional:
+    - relevant governance implementation for task_outcome_records in scripts/workspace/governance/actors.py,
+      scripts/workspace/governance/delivery.py, scripts/workspace/governance/audit.py.
+    - scripts/workspace/tasks/usage.py
     - scripts/workspace/workspace_summary.py
     - scripts/tests/workspace/test_workspace_summary.py
     - PROJECT_CONTEXT/tasks/registry/index.yaml
@@ -761,6 +764,7 @@ tasks:
     tool_profile: workspace_maintenance
     ledger: true
     write_scope:
+    - scripts/workspace/tasks/usage.py
     - PROJECT_CONTEXT/tasks/records/
     - PROJECT_CONTEXT/tasks/ledger/
     - PROJECT_CONTEXT/tasks/registry/index.yaml
@@ -779,6 +783,9 @@ tasks:
     - scripts/workspace/workflow_check.py
     - scripts/workspace/verify_change_scope.py
     - scripts/workspace/agent_governance.py
+    - scripts/workspace/governance/actors.py
+    - scripts/workspace/governance/delivery.py
+    - scripts/workspace/governance/audit.py
     - scripts/workspace/workspace_cli.py
     - scripts/tests/workspace/test_workflow_check.py
     - scripts/tests/platform/test_platform_agent_guards.py

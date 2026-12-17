@@ -1,10 +1,12 @@
 from __future__ import annotations
 
-import unittest
-import tempfile
 import json
+import subprocess
+import tempfile
+import unittest
 from contextlib import redirect_stdout
 from io import StringIO
+from pathlib import Path
 from unittest.mock import patch
 
 from scripts.reporting.ci_run import (
@@ -12,12 +14,10 @@ from scripts.reporting.ci_run import (
     build_test_suites,
     classify_failures,
     has_collection_error,
-    summarize_results,
     main,
     run_test_suites,
+    summarize_results,
 )
-from pathlib import Path
-import subprocess
 
 
 class CiRunnerTests(unittest.TestCase):
@@ -37,6 +37,11 @@ class CiRunnerTests(unittest.TestCase):
         )
         self.assertEqual(core, set())
         self.assertEqual(infra, {"scripts/tests/workspace/test_workspace_health.py"})
+
+    def test_governance_split_preserves_failure_classification(self) -> None:
+        for name in ("test_agent_governance", "test_governance_audit"):
+            module = f"scripts/tests/workspace/{name}.py"
+            self.assertEqual(classify_failures(f"FAILED {module}::test_case"), (set(), {module}))
 
     def test_standalone_suites_use_their_own_import_roots(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

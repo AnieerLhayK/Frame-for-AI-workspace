@@ -37,6 +37,7 @@ tasks:
     - scripts/workspace/resolve_task_context.py
     - scripts/tests/workspace/test_resolve_task_context.py
     optional:
+    - scripts/workspace/context/
     - README.md
     - scripts/requirements-context-tools.txt
     ignore:
@@ -48,6 +49,7 @@ tasks:
     tool_profile: workspace_maintenance
     ledger: true
     write_scope:
+    - scripts/workspace/context/
     - AGENTS.md
     - PROJECT_CONTEXT/tasks/registry/index.yaml
     - PROJECT_CONTEXT/governance/context_budget.md

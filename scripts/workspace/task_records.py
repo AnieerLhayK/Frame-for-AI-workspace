@@ -20,14 +20,30 @@ import tempfile
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from scripts.workspace.project_context import PRIVATE_STORAGE_ACTIVE, TASK_RECORDS_ROOT
-from scripts.workspace.runtime import WORKSPACE_ROOT as ROOT
 from scripts.workspace import task_record_store as record_store
+from scripts.workspace.project_context import PRIVATE_STORAGE_ACTIVE
+from scripts.workspace.runtime import WORKSPACE_ROOT as ROOT
 from scripts.workspace.task_record_store import (
-    TASK_ID, STATUSES, VALIDATIONS, USABILITY, OPERATIONS,
-    MERGE_REVIEW_STATUSES, USAGE_STATUSES, record_path, read_record, write_record,
-    create_record, validate_record, active_registration, external_client_root, records,
+    MERGE_REVIEW_STATUSES,
+    OPERATIONS,
+    STATUSES,
+    TASK_ID,
+    USABILITY,
+    VALIDATIONS,
+    active_registration,
+    create_record,
+    external_client_root,
+    read_record,
+    record_path,
+    records,
+    validate_record,
+    write_record,
 )
+from scripts.workspace.tasks.usage import host_usage as host_usage
+from scripts.workspace.tasks.usage import (
+    usage_from_json,
+)
+
 
 def __getattr__(name: str):
     if name == "RECORD_ROOT":
@@ -217,97 +233,8 @@ def tokens_estimated(args: argparse.Namespace) -> int:
     return resolve_tokens_estimated(args.task_type, args.bind)
 
 
-def usage_unavailable(reason: str, *, transport: str | None = None) -> dict[str, Any]:
-    return {
-        "status": "unavailable",
-        "source": None,
-        "transport": transport,
-        "observed_at": None,
-        "reason": reason,
-    }
-
-
-def optional_nonnegative_int(payload: dict[str, Any], key: str) -> int | None:
-    value = payload.get(key)
-    if value is None:
-        return None
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise ValueError(f"usage field {key} must be a non-negative integer")
-    return value
-
-
-def optional_nonnegative_number(payload: dict[str, Any], key: str) -> float | int | None:
-    value = payload.get(key)
-    if value is None:
-        return None
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
-        raise ValueError(f"usage field {key} must be a non-negative number")
-    return value
-
-
-def host_usage(task_id: str) -> dict[str, Any]:
-    """Read one explicit host payload; this never contacts a usage provider."""
-    raw = os.environ.get("WORKSPACE_TASK_USAGE_JSON")
-    file_path = os.environ.get("WORKSPACE_TASK_USAGE_FILE")
-    transport: str | None = None
-    if raw:
-        transport = "environment"
-    elif file_path:
-        transport = "file"
-        try:
-            raw = Path(file_path).read_text(encoding="utf-8")
-        except OSError:
-            return usage_unavailable("usage_file_unreadable", transport=transport)
-    else:
-        return usage_unavailable("no_host_usage_source")
-    return usage_from_json(raw, task_id=task_id, transport=transport)
-
-
-def usage_from_json(raw: str, *, task_id: str, transport: str) -> dict[str, Any]:
-    try:
-        payload = json.loads(raw)
-    except json.JSONDecodeError:
-        return usage_unavailable("usage_payload_invalid_json", transport=transport)
-    return usage_from_payload(payload, task_id=task_id, transport=transport)
-
-
-def usage_from_payload(
-    payload: object, *, task_id: str, transport: str
-) -> dict[str, Any]:
-    if not isinstance(payload, dict):
-        return usage_unavailable("usage_payload_not_object", transport=transport)
-    if payload.get("task_id") not in (None, task_id):
-        return usage_unavailable("usage_task_id_mismatch", transport=transport)
-    try:
-        total = optional_nonnegative_int(payload, "total_tokens")
-        input_tokens = optional_nonnegative_int(payload, "input_tokens")
-        output_tokens = optional_nonnegative_int(payload, "output_tokens")
-        if total is None and input_tokens is not None and output_tokens is not None:
-            total = input_tokens + output_tokens
-        if total is None:
-            return usage_unavailable("usage_total_missing", transport=transport)
-        cost = optional_nonnegative_number(payload, "currency_cost")
-    except ValueError as error:
-        return usage_unavailable(str(error), transport=transport)
-    source = payload.get("source")
-    if not isinstance(source, str) or not source.strip():
-        return usage_unavailable("usage_source_missing", transport=transport)
-    observed_at = payload.get("observed_at")
-    return {
-        "status": "recorded",
-        "source": source.strip(),
-        "transport": transport,
-        "observed_at": observed_at if isinstance(observed_at, str) else None,
-        "reason": None,
-        "input_tokens": input_tokens,
-        "output_tokens": output_tokens,
-        "total_tokens": total,
-        "currency_cost": cost,
-    }
-
-
 def external_agent_id(name: str) -> str:
-    from scripts.workspace.agent_governance import external_agent_id as resolve_actor
+    from scripts.workspace.governance.actors import external_agent_id as resolve_actor
     return resolve_actor(name)
 
 
@@ -693,7 +620,7 @@ def add_merge_review_note(args: argparse.Namespace) -> dict[str, Any]:
             raise ValueError("governance approval requires completed review and --approval-evidence")
         approving_task = getattr(args, "approver_record_id", None)
         if approver == "codex":
-            from scripts.workspace.agent_governance import require_task_actor
+            from scripts.workspace.governance.actors import require_task_actor
             if not approving_task:
                 raise ValueError("Codex approval requires --approver-record-id")
             require_task_actor(approving_task, "codex", "workspace_write")
@@ -822,7 +749,7 @@ def main() -> int:
                 active_external_registration(args.task_id, agent=args.agent, client_root=args.external_client_root)
             output = active_registration(args.task_id, args.operation, expected_task_type=args.task_type, expected_bindings=args.bind, allow_external_origin=bool(args.external_client_root))
             if args.agent and not args.external_client_root:
-                from scripts.workspace.agent_governance import require_task_actor
+                from scripts.workspace.governance.actors import require_task_actor
                 require_task_actor(args.task_id, args.agent, args.operation)
         elif args.action == "finalize":
             output = finalize(args)

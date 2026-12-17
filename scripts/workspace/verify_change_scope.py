@@ -1,17 +1,15 @@
 from __future__ import annotations
 
 import argparse
-import fnmatch
 import json
 import subprocess
-import sys
-from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
 import yaml
 
-from scripts.workspace.agent_governance import check_access, load_manifest, load_registry
+from scripts.workspace.governance.access import check_access
+from scripts.workspace.governance.configuration import load_manifest, load_registry
 from scripts.workspace.plan_change_surface import (
     WORKSPACE_ROOT,
     is_concrete_scope,
@@ -19,19 +17,18 @@ from scripts.workspace.plan_change_surface import (
     resolve_task,
 )
 from scripts.workspace.task_records import capture_git_baseline
-
+from scripts.workspace.tasks.risk import (
+    Change,
+    max_risk,
+    normalize_git_path,
+    risk_assessment,
+)
+from scripts.workspace.tasks.risk import scope_matches as scope_matches
 
 GitRunner = Callable[[Sequence[str]], subprocess.CompletedProcess[str]]
 TaskResolver = Callable[[str, list[str]], dict[str, Any]]
 BaselineSnapshotter = Callable[[], dict[str, Any]]
 POLICY_PATH = WORKSPACE_ROOT / "shared" / "governance" / "agent_governance.yaml"
-
-
-@dataclass
-class Change:
-    path: str
-    statuses: set[str] = field(default_factory=set)
-    sources: set[str] = field(default_factory=set)
 
 
 def run_git(arguments: Sequence[str]) -> subprocess.CompletedProcess[str]:
@@ -54,20 +51,6 @@ def require_git(
             result.stderr.strip() or f"git {' '.join(arguments)} failed"
         )
     return result.stdout
-
-
-def normalize_git_path(value: str) -> str:
-    return normalize_path(value).casefold()
-
-
-def scope_matches(path: str, scope: str) -> bool:
-    candidate = normalize_git_path(path)
-    allowed = normalize_git_path(scope)
-    if allowed == "**":
-        return True
-    if any(character in allowed for character in "*?["):
-        return fnmatch.fnmatchcase(candidate, allowed)
-    return candidate == allowed or candidate.startswith(f"{allowed}/")
 
 
 def parse_name_status(output: str) -> list[tuple[str, str]]:
@@ -162,75 +145,6 @@ def load_governance_policy(path: Path = POLICY_PATH) -> dict[str, Any]:
     if not isinstance(payload, dict):
         raise ValueError("agent governance policy must be a mapping")
     return payload
-
-
-def classify_surface(path: str, policy: dict[str, Any]) -> str:
-    for surface in policy.get("surface_classes", []):
-        for pattern in surface.get("path_patterns", []):
-            if scope_matches(path, str(pattern)):
-                return str(surface.get("id", "workspace_other"))
-    return "workspace_other"
-
-
-def risk_assessment(
-    change: Change,
-    policy: dict[str, Any],
-    *,
-    rename_count: int,
-) -> dict[str, Any]:
-    path = normalize_git_path(change.path)
-    risk_policy = policy.get("change_risk_policy", {})
-    surface = classify_surface(change.path, policy)
-    level = "normal"
-    reasons: list[str] = []
-    operations: list[str] = []
-
-    if surface in set(risk_policy.get("high_surfaces", [])):
-        level = "high"
-        reasons.append(f"high-risk surface: {surface}")
-    if any(
-        scope_matches(change.path, str(pattern))
-        for pattern in risk_policy.get("high_path_patterns", [])
-    ):
-        level = "high"
-        reasons.append("high-risk governance or boundary path")
-    elif any(
-        scope_matches(change.path, str(pattern))
-        for pattern in risk_policy.get("elevated_path_patterns", [])
-    ):
-        level = "elevated"
-        reasons.append("elevated always-on boundary path")
-
-    renamed = any(status.startswith("R") for status in change.statuses)
-    deleted = any(status.startswith("D") for status in change.statuses)
-    if renamed:
-        level = "high" if rename_count >= 5 else max_risk(level, "elevated")
-        reasons.append("file or directory move/rename")
-        if rename_count >= 5:
-            operations.append("large_move_or_rename")
-    if (renamed or deleted) and path.startswith(("skills/", "packages/")):
-        level = "high"
-        reasons.append("Skill or package deletion/move")
-        operations.append("skill_delete_or_move")
-    if surface == "platform_projection":
-        operations.append("platform_projection_change")
-    confirmation_ops = set(
-        risk_policy.get("confirmation_required_operations", [])
-    )
-    worktree_ops = set(risk_policy.get("worktree_recommended_operations", []))
-    return {
-        "risk_level": level,
-        "risk_reasons": list(dict.fromkeys(reasons)),
-        "affected_surfaces": [surface],
-        "operations": list(dict.fromkeys(operations)),
-        "confirmation_required": bool(set(operations) & confirmation_ops),
-        "worktree_recommended": bool(set(operations) & worktree_ops),
-    }
-
-
-def max_risk(left: str, right: str) -> str:
-    order = {"normal": 0, "elevated": 1, "high": 2}
-    return left if order[left] >= order[right] else right
 
 
 def verify_changes(

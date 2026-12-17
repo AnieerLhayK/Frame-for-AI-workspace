@@ -4,14 +4,14 @@ import hashlib
 import importlib.util
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 from scripts.publishing import registered_repo_sync as sync
 from scripts.publishing.workspace_state import workspace_clean_for_record
-from scripts.workspace.agent_governance import POLICY_PATH, load_yaml
+from scripts.workspace.governance.configuration import POLICY_PATH, load_yaml
 from scripts.workspace.runtime import WORKSPACE_ROOT
 
 PUBLISHER_ID = "ai_workbench"

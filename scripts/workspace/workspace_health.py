@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import subprocess
@@ -12,9 +11,13 @@ from typing import Any, Callable, Sequence
 
 import yaml
 
-from scripts.workspace.agent_governance import absolute_path_is_within, load_manifest
+from scripts.workspace.cli.health_output import build_parser
+from scripts.workspace.cli.health_output import render_text as render_text
+from scripts.workspace.governance.configuration import load_manifest
+from scripts.workspace.governance.paths import absolute_path_is_within
 from scripts.workspace.runtime import SCRIPTS_ROOT as SCRIPTS_DIR
 from scripts.workspace.runtime import WORKSPACE_ROOT
+
 WORKSPACE_SOURCE_ROOT = str(
     load_manifest().get("workspace", {}).get("source_of_truth") or WORKSPACE_ROOT
 )
@@ -47,7 +50,6 @@ REQUIRED_AGENT_READ_ROOTS = {
     ).casefold(),
 }
 AGENT_REGISTRY = WORKSPACE_ROOT / "shared" / "governance" / "agent_registry.yaml"
-
 
 
 @dataclass
@@ -526,82 +528,6 @@ def run_health(
         "checks": [asdict(check) for check in checks],
         "note": "This command is read-only and does not refresh reports or modify source files.",
     }
-
-
-HEALTH_GROUPS = (
-    (
-        "Core Workspace",
-        (
-            ("bootstrap", "Manifest/source root"),
-            ("knowledge", "Knowledge index"),
-            ("links", "Platform links"),
-        ),
-    ),
-    (
-        "Reports",
-        (
-            ("reports", "Snapshot freshness"),
-        ),
-    ),
-    (
-        "Claude Code Boundary",
-        (
-            ("hygiene", "Project boundary files"),
-        ),
-    ),
-    (
-        "Agent Runtime Guards",
-        (
-            ("hermes-guard", "Hermes hooks/MCP guard"),
-            ("platform-agent-guards", "Agent roles and platform guards"),
-            ("deepseek-harness-desktop", "DeepSeek Desktop declaration (not a runtime guard)"),
-        ),
-    ),
-    (
-        "Validation",
-        (
-            ("tests", "Script test suite"),
-        ),
-    ),
-)
-
-
-def _print_check(checks: dict[str, dict[str, Any]], check_id: str, label: str) -> None:
-    check = checks.get(check_id)
-    if check is None:
-        print(f"  - {label}: SKIPPED - check not configured.")
-        return
-    print(f"  - {label}: {check['status']} - {check['summary']}")
-    if check_id == "reports" and check["status"] in {"FAIL", "ERROR"}:
-        print("    Remedy: run `workspace reports status --strict`, then `workspace reports refresh all-current` if the stale reports are expected.")
-    if check_id == "tests" and check["status"] == "SKIPPED":
-        print("    Note: omitted by default to keep `workspace health` fast; run `workspace health --with-tests` for the full suite.")
-
-
-def render_text(payload: dict[str, Any]) -> None:
-    print(f"Workspace health: {payload['status']}")
-    checks = {check["check_id"]: check for check in payload["checks"]}
-    if not payload["with_tests"]:
-        checks["tests"] = {
-            "check_id": "tests",
-            "status": "SKIPPED",
-            "summary": "full script suite not run.",
-        }
-    for group_name, items in HEALTH_GROUPS:
-        print(f"\n{group_name}")
-        for check_id, label in items:
-            _print_check(checks, check_id, label)
-    if not payload["with_tests"]:
-        print("")
-        print("Tip: `workspace health` is read-only and lightweight. Use `workspace health --with-tests` before commit-sized changes.")
-    print(payload["note"])
-
-
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Run live read-only workspace health checks.")
-    parser.add_argument("--with-tests", action="store_true")
-    parser.add_argument("--format", choices=("text", "json"), default="text")
-    return parser
 
 
 def main() -> int:
