@@ -59,6 +59,17 @@ def prepare(manifest, temp):
     for folder in ("records/tasks", "records/plans", "ledgers/tasks"):
         (root / "private" / folder).mkdir(parents=True, exist_ok=True)
     manifest.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return root
+
+
+def windows_temp(root, env_file):
+    # Hosted Windows runners expose 8.3 aliases such as RUNNER~1 in TEMP.
+    # Keep tempfile and Path.resolve() on the same spelling in all test processes.
+    directory = root / "tmp"
+    directory.mkdir(exist_ok=True)
+    with env_file.open("a", encoding="utf-8") as output:
+        for key in ("TMPDIR", "TEMP", "TMP"):
+            print(f"{key}={directory.resolve()}", file=output)
 
 
 def report(directory):
@@ -86,7 +97,9 @@ if __name__ == "__main__":
             with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
                 print(f"reuse={result}", file=output)
     elif command == "prepare" and os.environ.get("GITHUB_ACTIONS") == "true":
-        prepare(Path("workspace_manifest.yaml"), Path(os.environ["RUNNER_TEMP"]))
+        root = prepare(Path("workspace_manifest.yaml"), Path(os.environ["RUNNER_TEMP"]))
+        if os.name == "nt":
+            windows_temp(root, Path(os.environ["GITHUB_ENV"]))
     elif command == "report":
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as output:
             print(report(Path(sys.argv[2])), file=output)

@@ -63,7 +63,13 @@ def test_isolated_roots(tmp_path):
     manifest.write_text('{"runtime_roots": {}, "skills": []}')
     with pytest.raises(ValueError):
         ci.prepare(manifest, source / "temp")
-    ci.prepare(manifest, tmp_path / "runner")
+    root = ci.prepare(manifest, tmp_path / "runner")
+    env = tmp_path / "github_env"
+    ci.windows_temp(root, env)
+    values = dict(line.split("=", 1) for line in env.read_text().splitlines())
+    assert set(values) == {"TEMP", "TMP", "TMPDIR"}
+    assert (root / "tmp").is_dir()
+    assert set(values.values()) == {str((root / "tmp").resolve())}
     data = json.loads(manifest.read_text())
     assert data["skills"] == []
     roots = data["runtime_roots"]
