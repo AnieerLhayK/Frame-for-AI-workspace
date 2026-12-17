@@ -1,0 +1,4 @@
+-r requirements-context-tools.txt
+pytest
+mcp<2
+psutil

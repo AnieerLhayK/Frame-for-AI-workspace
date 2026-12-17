@@ -124,6 +124,7 @@ def run_test_suites(
     *,
     verbose: bool = True,
     suite_timeout: int = DEFAULT_SUITE_TIMEOUT,
+    junit_dir: Path | None = None,
 ) -> list[tuple[TestSuite, SuiteResult]]:
     """Run all pytest suites from their package-local import roots."""
     if suite_timeout <= 0:
@@ -131,6 +132,8 @@ def run_test_suites(
     results: list[tuple[TestSuite, SuiteResult]] = []
     for suite in build_test_suites():
         cmd = [sys.executable, "-m", "pytest", "-q", str(suite.test_path)]
+        if junit_dir is not None:
+            cmd.append(f"--junitxml={junit_dir.resolve() / (suite.name + '.xml')}")
         if extra_args:
             cmd.extend(extra_args)
         if verbose:
@@ -297,10 +300,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run governed CI test suites.")
     parser.add_argument("--format", choices=("text", "json"), default="text")
     parser.add_argument("--suite-timeout", type=positive_seconds, default=DEFAULT_SUITE_TIMEOUT)
+    parser.add_argument("--junit-dir", type=Path)
     args, extra_args = parser.parse_known_args(argv)
     try:
         suite_results = run_test_suites(
             extra_args, verbose=args.format == "text", suite_timeout=args.suite_timeout,
+            junit_dir=args.junit_dir,
         )
     except (ValueError, OSError) as exc:
         payload = {"status": "FAIL", "core_failures": ["<suite discovery>"], "infra_failures": [], "suites": [], "errors": [str(exc)]}

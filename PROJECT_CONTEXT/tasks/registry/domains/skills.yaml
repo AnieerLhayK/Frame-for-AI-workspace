@@ -80,6 +80,11 @@ tasks:
       expanded_warn_tokens: 24000
     write_scope:
     - .github/workflows/ci.yml
+    - scripts/requirements-ci.in
+    - scripts/requirements-ci-linux.txt
+    - scripts/requirements-ci-windows.txt
+    - scripts/reporting/ci_actions.py
+    - scripts/tests/reporting/test_ci_actions.py
     - PROJECT_CONTEXT/tasks/registry/index.yaml
     - PROJECT_CONTEXT/tasks/ledger/README.md
     - PROJECT_CONTEXT/tasks/ledger/2026/07/16.md
