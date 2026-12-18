@@ -20,6 +20,28 @@ from scripts.mcp.codex_bridge.prompts import (
 from scripts.mcp.codex_bridge.service import CodexBridgeService as CodexBridgeService
 from scripts.mcp.codex_bridge.session_store import SessionStore
 
+_BRIDGE_INSTRUCTIONS = """\
+Antigravity <-> Codex CLI governed bridge (2 tools: codex_discuss_and_review, codex_implement).
+Canonical policy: shared/governance/codex_bridge_protocol.md
+
+1. Advisory invocation guidance (not rigid rules):
+   - Use codex_discuss_and_review for architecture debate, defensive review, or follow-up.
+   - Use codex_implement for bounded, authorized edits with an active TASK record_id and exact allowed_paths.
+2. Single-session continuity:
+   - Reuse the returned session_id across turns within the same unit of work to preserve context and quota.
+   - One-way upgrade from read-only -> workspace-write is supported for the same worktree, caller, and TASK; downgrade and cross-TASK reuse are denied.
+   - After a clean (audit.ok) partial or failed-check codex_implement turn, reuse the same session_id to finish fixes.
+   - Start a fresh read-only session only when switching topics or running an independent post-implementation defensive_review.
+3. Prompt & quota economy:
+   - Pass exact file paths, line ranges, and diff refs instead of pasting whole workspace files.
+   - Scale reasoning_effort to task difficulty (low/medium for routine turns, high/xhigh for complex design or security/concurrency review).
+4. Quota / rate-limit circuit-breaker & recovery:
+   - Bridge never silently retries. Check status / error_kind / retryable.
+   - rate_limited (retryable=true): at most 1 explicit downgrade retry (lower reasoning_effort or lighter model), then stop.
+   - quota_exhausted (retryable=false): circuit-break immediately. Disclose skipped reviews; for interrupted codex_implement, inspect changed_files and git diff before deciding to take over or hold.
+   - Record lightweight checkpoints (codex_session_id, quota_side, skipped_or_pending, diff_scope, recovery_action) in the active TASK record when a TASK exists; for task-less read-only chats, disclose inline.
+"""
+
 
 def _resolve_manifest_runtime_dirs() -> tuple[Path, Path]:
     """Resolve state and log dirs from workspace_manifest.yaml (with env overrides)."""
@@ -40,7 +62,7 @@ def _resolve_manifest_runtime_dirs() -> tuple[Path, Path]:
 
 def create_mcp_server(service: CodexBridgeService) -> FastMCP:
     """Create and configure the FastMCP server exposing the two bridge tools."""
-    mcp = FastMCP("codex-bridge")
+    mcp = FastMCP("codex-bridge", instructions=_BRIDGE_INSTRUCTIONS)
 
     @mcp.tool()
     async def codex_discuss_and_review(

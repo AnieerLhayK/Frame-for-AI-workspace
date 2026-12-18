@@ -116,11 +116,16 @@ surface_classes:
       - scripts/workspace/context/**
       - scripts/workspace/plan_change_surface.py
       - scripts/workspace/runtime.py
+      - scripts/workspace/runtime_logging.py
       - scripts/workspace/manifest_loader.py
       - scripts/workspace/project_context.py
       - scripts/publishing/**
       - scripts/platform/**
       - scripts/validation/**
+      - scripts/mcp/__init__.py
+      - scripts/mcp/codex_bridge/**
+      - mcp/configs/codex-bridge.mcp.json.template
+      - .agents/mcp_config.json
       - skills/internal/governance/far-repo-governor/**
       - .gitignore
       - .gitattributes
@@ -240,6 +245,9 @@ change_risk_policy:
     - scripts/platform/setup_links.ps1
     - scripts/workspace/session_continuity.py
     - scripts/workspace/migration_dry_run.py
+    - scripts/workspace/runtime_logging.py
+    - scripts/mcp/__init__.py
+    - scripts/mcp/codex_bridge/**
   confirmation_required_operations:
     - platform_projection_change
     - skill_delete_or_move

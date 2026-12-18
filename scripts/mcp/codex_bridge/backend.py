@@ -37,6 +37,11 @@ class TurnResult:
     exit_code: int = 0
     timed_out: bool = False
     error_message: str | None = None
+    error_kind: str = "none"
+    retryable: bool = False
+    event_errors: tuple[str, ...] = ()
+    event_codes: tuple[str, ...] = ()
+    session_verified: bool = False
     stderr_excerpt: str = ""
     event_count: int = 0
     duration_ms: int = 0

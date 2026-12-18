@@ -150,7 +150,7 @@ if out_file:
     assert "resumed=True" in r2["review"]["summary"]
 
 
-def test_cross_mode_session_resume_is_blocked(tmp_path: Path) -> None:
+def test_one_way_session_upgrade_forbids_downgrade_and_cross_task(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     _init_git_repo(repo)
     store = SessionStore(tmp_path / "sessions.json")
@@ -162,29 +162,78 @@ def test_cross_mode_session_resume_is_blocked(tmp_path: Path) -> None:
         record_id=None,
     )
 
+    fake_script = r"""
+import json, sys
+from pathlib import Path
+
+args = sys.argv[1:]
+sid = args[-2]
+Path("src/app.py").write_text("print('upgraded')\n", encoding="utf-8")
+print(json.dumps({"type": "thread.started", "thread_id": sid}), flush=True)
+payload = {
+    "status": "completed",
+    "summary": "Upgraded from read-only review session",
+    "checks_run": [],
+    "acceptance_results": [{"criterion": "Upgraded cleanly", "met": True, "evidence": "edited src/app.py"}],
+    "remaining_issues": [],
+}
+msg = json.dumps(payload)
+print(json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": msg}}), flush=True)
+print(json.dumps({"type": "turn.completed"}), flush=True)
+if "-o" in args:
+    Path(args[args.index("-o") + 1]).write_text(msg, encoding="utf-8")
+"""
     service = CodexBridgeService(
         caller_agent="antigravity-app",
-        backend=ExecJsonBackend(codex_bin="nonexistent-should-not-run"),
+        backend=ExecJsonBackend(codex_bin=_create_fake_codex(tmp_path, fake_script)),
         session_store=store,
         guard=GovernanceGuard(
-            root=tmp_path / "repo", task_checker=lambda *_: None, agent_checker=_allow_all_checker
+            root=repo, task_checker=lambda *_: None, agent_checker=_allow_all_checker
         ),
         default_worktree=repo,
     )
 
-    res = asyncio.run(
+    upgraded = asyncio.run(
         service.implement(
-            record_id="TASK-20261214-999",
+            record_id="TASK-20261217-001",
             worktree=str(repo),
             allowed_paths=["src/app.py"],
-            plan="Try reusing read-only session for write.",
+            plan="Upgrade read-only session into bounded write.",
+            acceptance_criteria=["Upgraded cleanly"],
+            session_id="sess-ro-1",
+        )
+    )
+    assert upgraded["ok"] is True
+    assert upgraded["session_id"] == "sess-ro-1"
+    rec = store.get("sess-ro-1")
+    assert rec is not None
+    assert rec.mode == "workspace-write"
+    assert rec.record_id == "TASK-20261217-001"
+
+    downgrade = asyncio.run(
+        service.discuss_and_review(
+            prompt="Try downgrading write session to read-only",
+            worktree=str(repo),
+            session_id="sess-ro-1",
+        )
+    )
+    assert downgrade["ok"] is False
+    assert downgrade["status"] == "session_denied"
+    assert "Cross-mode resume denied" in downgrade["error"]
+
+    cross_task = asyncio.run(
+        service.implement(
+            record_id="TASK-20261217-002",
+            worktree=str(repo),
+            allowed_paths=["src/app.py"],
+            plan="Try reusing upgraded session under another TASK.",
             acceptance_criteria=["Should be blocked"],
             session_id="sess-ro-1",
         )
     )
-    assert res["ok"] is False
-    assert res["status"] == "session_denied"
-    assert "Cross-mode resume denied" in res["error"]
+    assert cross_task["ok"] is False
+    assert cross_task["status"] == "session_denied"
+    assert "Cross-TASK resume denied" in cross_task["error"]
 
 
 def test_implement_preflight_blocks_missing_task_and_denied_agent(tmp_path: Path) -> None:
@@ -378,6 +427,10 @@ def test_mcp_server_registers_both_tools(tmp_path: Path) -> None:
     tools = asyncio.run(mcp.list_tools())
     tool_names = {t.name for t in tools}
     assert tool_names == {"codex_discuss_and_review", "codex_implement"}
+    assert mcp.instructions
+    assert "codex_bridge_protocol.md" in mcp.instructions
+    assert "quota_exhausted" in mcp.instructions
+    assert "session_id" in mcp.instructions
 
 
 def test_strict_scope_and_non_ascii_git_audit(tmp_path):
@@ -475,7 +528,9 @@ def test_noop_and_blocked_results_do_not_succeed(tmp_path):
             "checks_run": [],
         }
         backend = AsyncMock()
-        backend.run_turn.return_value = TurnResult(True, "unused", payload, "")
+        backend.run_turn.return_value = TurnResult(
+            True, "unused", payload, "", session_verified=True
+        )
         service = CodexBridgeService(
             caller_agent="antigravity-app",
             backend=backend,
@@ -495,7 +550,8 @@ def test_noop_and_blocked_results_do_not_succeed(tmp_path):
             )
         )
         assert not result["ok"] and result["status"] != "completed"
-        assert service.session_store.get("unused") is None
+        rec = service.session_store.get("unused")
+        assert rec is not None and rec.mode == "workspace-write" and rec.record_id == "test"
 
 
 def test_reasoning_effort_and_audit_log_recorded(monkeypatch, tmp_path: Path) -> None:
@@ -676,3 +732,615 @@ def test_cross_process_worktree_write_lock_blocks_contention(tmp_path: Path) -> 
     assert res["ok"] is False
     assert res["status"] == "timed_out"
     assert "worktree write lock" in res["error"]
+
+
+def test_implement_partial_turn_retains_session_for_followup_fix(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    _init_git_repo(repo)
+    store = SessionStore(tmp_path / "sessions.json")
+
+    fake_script = r"""
+import json, sys
+from pathlib import Path
+
+args = sys.argv[1:]
+is_resume = len(args) >= 2 and args[1] == "resume"
+sid = args[-2] if is_resume else "sess-write-partial-1"
+print(json.dumps({"type": "thread.started", "thread_id": sid}), flush=True)
+if not is_resume:
+    Path("src/app.py").write_text("print('v2-partial')\n", encoding="utf-8")
+    payload = {
+        "status": "partial",
+        "summary": "Initial edit done, test still failing",
+        "checks_run": [{"command": "pytest", "exit_code": 1, "summary": "1 failed"}],
+        "acceptance_results": [{"criterion": "Tests pass", "met": False, "evidence": "failing"}],
+        "remaining_issues": ["Fix assertion"],
+    }
+else:
+    Path("src/app.py").write_text("print('v2-fixed')\n", encoding="utf-8")
+    payload = {
+        "status": "completed",
+        "summary": "Fixed in same session",
+        "checks_run": [{"command": "pytest", "exit_code": 0, "summary": "passed"}],
+        "acceptance_results": [{"criterion": "Tests pass", "met": True, "evidence": "pytest ok"}],
+        "remaining_issues": [],
+    }
+msg = json.dumps(payload)
+print(json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": msg}}), flush=True)
+print(json.dumps({"type": "turn.completed"}), flush=True)
+if "-o" in args:
+    Path(args[args.index("-o") + 1]).write_text(msg, encoding="utf-8")
+"""
+    service = CodexBridgeService(
+        caller_agent="antigravity-app",
+        backend=ExecJsonBackend(codex_bin=_create_fake_codex(tmp_path, fake_script)),
+        session_store=store,
+        guard=GovernanceGuard(
+            root=repo, task_checker=lambda *_: None, agent_checker=_allow_all_checker
+        ),
+        default_worktree=repo,
+    )
+
+    first = asyncio.run(
+        service.implement(
+            record_id="TASK-20261217-019",
+            worktree=str(repo),
+            allowed_paths=["src/app.py"],
+            plan="First attempt",
+            acceptance_criteria=["Tests pass"],
+            checks=["pytest"],
+        )
+    )
+    assert first["ok"] is False
+    assert first["status"] == "partial"
+    assert first["session_id"] == "sess-write-partial-1"
+    assert store.get("sess-write-partial-1") is not None
+
+    second = asyncio.run(
+        service.implement(
+            record_id="TASK-20261217-019",
+            worktree=str(repo),
+            allowed_paths=["src/app.py"],
+            plan="Finish fix in same session",
+            acceptance_criteria=["Tests pass"],
+            checks=["pytest"],
+            session_id="sess-write-partial-1",
+        )
+    )
+    assert second["ok"] is True
+    assert second["status"] == "completed"
+    assert second["session_id"] == "sess-write-partial-1"
+
+
+def test_quota_exhausted_and_rate_limited_classification(tmp_path: Path) -> None:
+    import json
+
+    repo = tmp_path / "repo"
+    _init_git_repo(repo)
+    audit_path = tmp_path / "invocations.ndjson"
+    store = SessionStore(tmp_path / "sessions.json")
+
+    quota_script = r"""
+import json, sys
+from pathlib import Path
+
+Path("src/app.py").write_text("print('halfway-before-quota')\n", encoding="utf-8")
+print(json.dumps({"type": "thread.started", "thread_id": "sess-quota-1"}), flush=True)
+print(json.dumps({"type": "error", "error": {"code": "insufficient_quota", "message": "HTTP 429: 5-hour usage limit reached"}}), flush=True)
+sys.exit(1)
+"""
+    quota_dir = tmp_path / "q"
+    quota_dir.mkdir(exist_ok=True)
+    quota_service = CodexBridgeService(
+        caller_agent="antigravity-app",
+        backend=ExecJsonBackend(codex_bin=_create_fake_codex(quota_dir, quota_script)),
+        session_store=store,
+        guard=GovernanceGuard(
+            root=repo, task_checker=lambda *_: None, agent_checker=_allow_all_checker
+        ),
+        default_worktree=repo,
+        audit_log_path=audit_path,
+    )
+
+    q_res = asyncio.run(
+        quota_service.implement(
+            record_id="TASK-20261217-019",
+            worktree=str(repo),
+            allowed_paths=["src/app.py"],
+            plan="Implement before quota hits",
+            acceptance_criteria=["Done"],
+        )
+    )
+    assert q_res["ok"] is False
+    assert q_res["status"] == "quota_exhausted"
+    assert q_res["error_kind"] == "quota_exhausted"
+    assert q_res["retryable"] is False
+    assert q_res["changed_files"] == ["src/app.py"]
+    assert store.get("sess-quota-1") is not None
+
+    rate_dir = tmp_path / "r"
+    rate_dir.mkdir(exist_ok=True)
+    rate_script = r"""
+import json, sys
+print(json.dumps({"type": "thread.started", "thread_id": "sess-rate-1"}), flush=True)
+sys.stderr.write("HTTP 429 Too Many Requests: rate limit exceeded, try again in 20s\n")
+sys.stderr.flush()
+sys.exit(1)
+"""
+    rate_service = CodexBridgeService(
+        caller_agent="antigravity-app",
+        backend=ExecJsonBackend(codex_bin=_create_fake_codex(rate_dir, rate_script)),
+        session_store=store,
+        guard=GovernanceGuard(
+            root=repo, task_checker=lambda *_: None, agent_checker=_allow_all_checker
+        ),
+        default_worktree=repo,
+        audit_log_path=audit_path,
+    )
+    r_res = asyncio.run(
+        rate_service.discuss_and_review(
+            prompt="Review design",
+            worktree=str(repo),
+        )
+    )
+    assert r_res["ok"] is False
+    assert r_res["status"] == "rate_limited"
+    assert r_res["error_kind"] == "rate_limited"
+    assert r_res["retryable"] is True
+
+    entries = [json.loads(line) for line in audit_path.read_text(encoding="utf-8").splitlines()]
+    assert entries[0]["error_kind"] == "quota_exhausted"
+    assert entries[0]["retryable"] is False
+    assert entries[1]["error_kind"] == "rate_limited"
+    assert entries[1]["retryable"] is True
+
+
+def test_diagnostics_edge_cases() -> None:
+    from scripts.mcp.codex_bridge.diagnostics import (
+        classify_turn_failure,
+        extract_event_codes,
+        extract_event_error,
+    )
+
+    rl = classify_turn_failure(
+        ok=False,
+        timed_out=False,
+        schema_fallback=False,
+        exit_code=1,
+        error_message="Rate limit reached for gpt-5",
+    )
+    assert rl.error_kind == "rate_limited"
+    assert rl.retryable is True
+
+    ql = classify_turn_failure(
+        ok=False,
+        timed_out=False,
+        schema_fallback=False,
+        exit_code=1,
+        error_message="failed",
+        event_errors=("usage_limit_reached",),
+    )
+    assert ql.error_kind == "quota_exhausted"
+    assert ql.retryable is False
+
+    mem = classify_turn_failure(
+        ok=False,
+        timed_out=False,
+        schema_fallback=False,
+        exit_code=1,
+        error_message="Memory limit reached in test worker",
+    )
+    assert mem.error_kind == "process_error"
+    assert mem.retryable is False
+
+    # Long HTTP 429 message (>500 chars) with nested insufficient_quota code must stay quota_exhausted.
+    long_ev = {
+        "type": "error",
+        "message": "HTTP 429 Too Many Requests: " + ("x" * 600),
+        "error": {"code": "insufficient_quota", "message": "quota exceeded"},
+    }
+    long_cls = classify_turn_failure(
+        ok=False,
+        timed_out=False,
+        schema_fallback=False,
+        exit_code=1,
+        error_message="failed",
+        event_errors=(extract_event_error(long_ev) or "",),
+        event_codes=extract_event_codes(long_ev),
+    )
+    assert long_cls.error_kind == "quota_exhausted"
+    assert long_cls.retryable is False
+
+    # Explicit rate_limit_exceeded code wins over generic "usage limit" prose.
+    rl_code_ev = {
+        "type": "error",
+        "error": {
+            "code": "rate_limit_exceeded",
+            "message": "Per-minute usage limit reached, try again soon",
+        },
+    }
+    rl_code_cls = classify_turn_failure(
+        ok=False,
+        timed_out=False,
+        schema_fallback=False,
+        exit_code=1,
+        error_message="failed",
+        event_errors=(extract_event_error(rl_code_ev) or "",),
+        event_codes=extract_event_codes(rl_code_ev),
+    )
+    assert rl_code_cls.error_kind == "rate_limited"
+    assert rl_code_cls.retryable is True
+
+
+def test_unverified_and_prelaunch_failures_do_not_upgrade_session(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    _init_git_repo(repo)
+    store = SessionStore(tmp_path / "sessions.json")
+    store.record_turn(
+        "sess-ro-safe",
+        mode="read-only",
+        worktree=repo,
+        caller_agent="antigravity-app",
+        record_id=None,
+    )
+
+    # Pre-launch failure (invalid model) must not upgrade read-only session.
+    bad_model_svc = CodexBridgeService(
+        caller_agent="antigravity-app",
+        backend=ExecJsonBackend(codex_bin="codex"),
+        session_store=store,
+        guard=GovernanceGuard(
+            root=repo, task_checker=lambda *_: None, agent_checker=_allow_all_checker
+        ),
+        default_worktree=repo,
+    )
+    pre_res = asyncio.run(
+        bad_model_svc.implement(
+            record_id="TASK-20261217-019",
+            worktree=str(repo),
+            allowed_paths=["src/app.py"],
+            plan="Should fail before launch",
+            acceptance_criteria=["Done"],
+            session_id="sess-ro-safe",
+            model="bad model with spaces",
+        )
+    )
+    assert pre_res["ok"] is False
+    assert pre_res["error_kind"] == "process_error"
+    assert pre_res["meta"]["exit_code"] == -1
+    rec = store.get("sess-ro-safe")
+    assert rec is not None and rec.mode == "read-only" and rec.record_id is None
+
+    # Duplicate / mismatched thread.started must not register or upgrade.
+    dup_dir = tmp_path / "dup"
+    dup_dir.mkdir()
+    dup_script = r"""
+import json, sys
+print(json.dumps({"type": "thread.started", "thread_id": "sess-ro-safe"}), flush=True)
+print(json.dumps({"type": "thread.started", "thread_id": "sess-hijack"}), flush=True)
+sys.exit(1)
+"""
+    dup_svc = CodexBridgeService(
+        caller_agent="antigravity-app",
+        backend=ExecJsonBackend(codex_bin=_create_fake_codex(dup_dir, dup_script)),
+        session_store=store,
+        guard=GovernanceGuard(
+            root=repo, task_checker=lambda *_: None, agent_checker=_allow_all_checker
+        ),
+        default_worktree=repo,
+    )
+    dup_res = asyncio.run(
+        dup_svc.implement(
+            record_id="TASK-20261217-019",
+            worktree=str(repo),
+            allowed_paths=["src/app.py"],
+            plan="Duplicate thread id",
+            acceptance_criteria=["Done"],
+            session_id="sess-ro-safe",
+        )
+    )
+    assert dup_res["ok"] is False
+    assert store.get("sess-hijack") is None
+    rec_after = store.get("sess-ro-safe")
+    assert rec_after is not None and rec_after.mode == "read-only" and rec_after.record_id is None
+
+    # Valid + malformed and malformed + valid thread.started events must both fail closed.
+    for idx, script_lines in enumerate(
+        (
+            [
+                'print(json.dumps({"type": "thread.started", "thread_id": "sess-ro-safe"}), flush=True)',
+                'print(json.dumps({"type": "thread.started", "thread_id": "bad id!"}), flush=True)',
+            ],
+            [
+                'print(json.dumps({"type": "thread.started"}), flush=True)',
+                'print(json.dumps({"type": "thread.started", "thread_id": "sess-ro-safe"}), flush=True)',
+            ],
+        )
+    ):
+        mdir = tmp_path / f"malformed_{idx}"
+        mdir.mkdir()
+        mscript = "import json, sys\n" + "\n".join(script_lines) + "\nsys.exit(1)\n"
+        msvc = CodexBridgeService(
+            caller_agent="antigravity-app",
+            backend=ExecJsonBackend(codex_bin=_create_fake_codex(mdir, mscript)),
+            session_store=store,
+            guard=GovernanceGuard(
+                root=repo, task_checker=lambda *_: None, agent_checker=_allow_all_checker
+            ),
+            default_worktree=repo,
+        )
+        mres = asyncio.run(
+            msvc.implement(
+                record_id="TASK-20261217-019",
+                worktree=str(repo),
+                allowed_paths=["src/app.py"],
+                plan="Malformed thread start",
+                acceptance_criteria=["Done"],
+                session_id="sess-ro-safe",
+            )
+        )
+        assert mres["ok"] is False
+        assert mres["session_id"] is None
+        rec_m = store.get("sess-ro-safe")
+        assert rec_m is not None and rec_m.mode == "read-only" and rec_m.record_id is None
+
+
+def test_concurrent_review_and_write_upgrade_serialized_by_session_lock(tmp_path: Path) -> None:
+    from scripts.mcp.codex_bridge.backend import CodexBackend, TurnRequest, TurnResult
+
+    repo = tmp_path / "repo"
+    _init_git_repo(repo)
+    store = SessionStore(tmp_path / "sessions.json")
+    store.record_turn(
+        "sess-shared",
+        mode="read-only",
+        worktree=repo,
+        caller_agent="antigravity-app",
+        record_id=None,
+    )
+
+    events: list[str] = []
+    upgrade_started = asyncio.Event()
+
+    class _SlowBackend(CodexBackend):
+        async def run_turn(self, request: TurnRequest, progress_cb=None) -> TurnResult:
+            events.append(f"start:{request.sandbox_mode}")
+            if request.sandbox_mode == "workspace-write":
+                upgrade_started.set()
+                await asyncio.sleep(0.15)
+                (repo / "src" / "app.py").write_text("print('locked')\n", encoding="utf-8")
+                events.append("end:workspace-write")
+                return TurnResult(
+                    ok=True,
+                    session_id="sess-shared",
+                    structured_output={
+                        "status": "completed",
+                        "summary": "done",
+                        "checks_run": [],
+                        "acceptance_results": [
+                            {"criterion": "Done", "met": True, "evidence": "edited"}
+                        ],
+                        "remaining_issues": [],
+                    },
+                    raw_text="{}",
+                    session_verified=True,
+                )
+            events.append("end:read-only")
+            return TurnResult(True, "sess-shared", {"verdict": "approve", "summary": "ok", "findings": [], "open_questions": []}, "{}")
+
+    service = CodexBridgeService(
+        caller_agent="antigravity-app",
+        backend=_SlowBackend(),
+        session_store=store,
+        guard=GovernanceGuard(
+            root=repo, task_checker=lambda *_: None, agent_checker=_allow_all_checker
+        ),
+        default_worktree=repo,
+    )
+
+    async def _race():
+        write_task = asyncio.create_task(
+            service.implement(
+                record_id="TASK-20261217-019",
+                worktree=str(repo),
+                allowed_paths=["src/app.py"],
+                plan="Upgrade under session lock",
+                acceptance_criteria=["Done"],
+                session_id="sess-shared",
+            )
+        )
+        await upgrade_started.wait()
+        review_res = await service.discuss_and_review(
+            prompt="Concurrent review on same session",
+            worktree=str(repo),
+            session_id="sess-shared",
+        )
+        write_res = await write_task
+        return write_res, review_res
+
+    write_res, review_res = asyncio.run(_race())
+    assert write_res["ok"] is True
+    assert review_res["ok"] is False
+    assert review_res["status"] == "session_denied"
+    assert events == ["start:workspace-write", "end:workspace-write"]
+
+
+def test_combined_quota_and_scope_violation_and_backend_exception(tmp_path: Path) -> None:
+    import json
+    from unittest.mock import AsyncMock
+
+    repo = tmp_path / "repo"
+    _init_git_repo(repo)
+    audit_path = tmp_path / "invocations.ndjson"
+    store = SessionStore(tmp_path / "sessions.json")
+
+    combo_dir = tmp_path / "combo"
+    combo_dir.mkdir()
+    combo_script = r"""
+import json, sys
+from pathlib import Path
+Path("README.md").write_text("# out of scope\n", encoding="utf-8")
+print(json.dumps({"type": "thread.started", "thread_id": "sess-combo-1"}), flush=True)
+print(json.dumps({"type": "error", "error": {"code": "usage_limit_reached", "message": "5h usage limit"}}), flush=True)
+sys.exit(1)
+"""
+    svc = CodexBridgeService(
+        caller_agent="antigravity-app",
+        backend=ExecJsonBackend(codex_bin=_create_fake_codex(combo_dir, combo_script)),
+        session_store=store,
+        guard=GovernanceGuard(
+            root=repo, task_checker=lambda *_: None, agent_checker=_allow_all_checker
+        ),
+        default_worktree=repo,
+        audit_log_path=audit_path,
+    )
+    combo_res = asyncio.run(
+        svc.implement(
+            record_id="TASK-20261217-019",
+            worktree=str(repo),
+            allowed_paths=["src/app.py"],
+            plan="Trigger both scope violation and quota error",
+            acceptance_criteria=["Done"],
+        )
+    )
+    assert combo_res["ok"] is False
+    assert combo_res["status"] == "scope_violation"
+    assert combo_res["error_kind"] == "quota_exhausted"
+    assert combo_res["retryable"] is False
+    assert store.get("sess-combo-1") is None
+
+    # Backend exception yields process_error and exit_code -1.
+    exc_backend = AsyncMock()
+    exc_backend.run_turn.side_effect = RuntimeError("boom")
+    exc_svc = CodexBridgeService(
+        caller_agent="antigravity-app",
+        backend=exc_backend,
+        session_store=store,
+        guard=GovernanceGuard(
+            root=repo, task_checker=lambda *_: None, agent_checker=_allow_all_checker
+        ),
+        default_worktree=repo,
+        audit_log_path=audit_path,
+    )
+    exc_res = asyncio.run(exc_svc.discuss_and_review(prompt="boom", worktree=str(repo)))
+    assert exc_res["ok"] is False
+    assert exc_res["error_kind"] == "process_error"
+    assert exc_res["retryable"] is False
+    assert exc_res["meta"]["exit_code"] == -1
+
+    entries = [json.loads(line) for line in audit_path.read_text(encoding="utf-8").splitlines()]
+    assert entries[0]["status"] == "scope_violation"
+    assert entries[0]["error_kind"] == "quota_exhausted"
+    assert entries[0]["retryable"] is False
+    assert entries[1]["error_kind"] == "process_error"
+    assert entries[1]["exit_code"] == -1
+
+    # Default governance patterns block scripts/mcp/__init__.py and scripts/workspace/runtime_logging.py
+    real_guard = GovernanceGuard(
+        root=repo, task_checker=lambda *_: None, agent_checker=_allow_all_checker
+    )
+    for protected in ("scripts/mcp/__init__.py", "scripts/workspace/runtime_logging.py"):
+        pf = real_guard.check_write_preflight(
+            caller_agent="antigravity-app",
+            record_id="TASK-20261217-019",
+            worktree=repo,
+            allowed_paths=[protected],
+        )
+        assert pf.ok is False
+        assert "Protected" in pf.reason
+
+
+def test_preflight_runs_after_session_lock_and_local_lock_respects_timeout(tmp_path: Path) -> None:
+    from scripts.mcp.codex_bridge.backend import CodexBackend, TurnRequest, TurnResult
+
+    repo = tmp_path / "repo"
+    _init_git_repo(repo)
+    store = SessionStore(tmp_path / "sessions.json")
+    store.record_turn(
+        "sess-contend",
+        mode="read-only",
+        worktree=repo,
+        caller_agent="antigravity-app",
+        record_id=None,
+    )
+
+    task_open = {"active": True}
+    review_started = asyncio.Event()
+    release_review = asyncio.Event()
+
+    def _dynamic_task_check(caller: str, task_id: str, paths: list[str]) -> None:
+        if not task_open["active"]:
+            raise ValueError("TASK ended while waiting")
+
+    class _GateBackend(CodexBackend):
+        async def run_turn(self, request: TurnRequest, progress_cb=None) -> TurnResult:
+            if request.sandbox_mode == "read-only":
+                review_started.set()
+                await release_review.wait()
+                return TurnResult(
+                    ok=True,
+                    session_id="sess-contend",
+                    structured_output={
+                        "verdict": "approve",
+                        "summary": "ok",
+                        "findings": [],
+                        "open_questions": [],
+                    },
+                    raw_text="{}",
+                    session_verified=True,
+                )
+            raise AssertionError("implement backend must not run after TASK closes")
+
+    service = CodexBridgeService(
+        caller_agent="antigravity-app",
+        backend=_GateBackend(),
+        session_store=store,
+        guard=GovernanceGuard(
+            root=repo, task_checker=_dynamic_task_check, agent_checker=_allow_all_checker
+        ),
+        default_worktree=repo,
+    )
+
+    async def _run_case():
+        review_task = asyncio.create_task(
+            service.discuss_and_review(
+                prompt="Hold session lock",
+                worktree=str(repo),
+                session_id="sess-contend",
+            )
+        )
+        await review_started.wait()
+        # Local asyncio.Lock contention must honor short timeout_sec.
+        short_timeout_res = await service.discuss_and_review(
+            prompt="Should time out waiting for local session lock",
+            worktree=str(repo),
+            session_id="sess-contend",
+            timeout_sec=1,
+        )
+        assert short_timeout_res["ok"] is False
+        assert short_timeout_res["status"] == "timed_out"
+        assert short_timeout_res["error_kind"] == "timed_out"
+
+        # Start implement waiting for session lock, close TASK while waiting, then release review.
+        impl_task = asyncio.create_task(
+            service.implement(
+                record_id="TASK-20261217-019",
+                worktree=str(repo),
+                allowed_paths=["src/app.py"],
+                plan="Should see closed TASK after acquiring session lock",
+                acceptance_criteria=["Done"],
+                session_id="sess-contend",
+            )
+        )
+        await asyncio.sleep(0.05)
+        task_open["active"] = False
+        release_review.set()
+        rev_res = await review_task
+        impl_res = await impl_task
+        return rev_res, impl_res
+
+    rev_res, impl_res = asyncio.run(_run_case())
+    assert rev_res["ok"] is True
+    assert impl_res["ok"] is False
+    assert impl_res["status"] == "authorization_denied"
+    assert "TASK ended" in impl_res["error"]

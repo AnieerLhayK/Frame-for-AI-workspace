@@ -111,11 +111,6 @@ class SessionStore:
             raise SessionStoreError(
                 f"Unknown session_id '{session_id}': refusing to resume an untracked session."
             )
-        if existing.mode != mode:
-            raise SessionStoreError(
-                f"Cross-mode resume denied for session '{session_id}': "
-                f"registered mode is '{existing.mode}', requested '{mode}'."
-            )
         if _normalize_worktree(existing.worktree) != _normalize_worktree(worktree):
             raise SessionStoreError(
                 f"Cross-worktree resume denied for session '{session_id}': "
@@ -126,7 +121,20 @@ class SessionStore:
                 f"Cross-caller resume denied for session '{session_id}': "
                 f"registered caller is '{existing.caller_agent}', requested '{caller_agent}'."
             )
-        if mode == "workspace-write" and existing.record_id != record_id:
+        if existing.mode != mode:
+            # Allow one-way upgrade from unbound read-only -> workspace-write for one TASK.
+            can_upgrade = (
+                existing.mode == "read-only"
+                and mode == "workspace-write"
+                and existing.record_id is None
+                and bool(record_id)
+            )
+            if not can_upgrade:
+                raise SessionStoreError(
+                    f"Cross-mode resume denied for session '{session_id}': "
+                    f"registered mode is '{existing.mode}', requested '{mode}'."
+                )
+        elif mode == "workspace-write" and existing.record_id != record_id:
             raise SessionStoreError(
                 f"Cross-TASK resume denied for write session '{session_id}': "
                 f"registered record_id is '{existing.record_id}', requested '{record_id}'."

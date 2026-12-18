@@ -443,6 +443,8 @@ tasks:
     - shared/governance/agent_governance_policy.md
     - shared/governance/agent_governance.yaml
     - shared/governance/agent_registry.yaml
+    - shared/governance/codex_bridge_protocol.md
+    - shared/INDEX.md
     - scripts/workspace/agent_governance.py
     - scripts/workspace/governance/access.py
     - scripts/workspace/governance/actors.py

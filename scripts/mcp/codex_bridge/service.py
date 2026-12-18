@@ -4,10 +4,12 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import math
 import time
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, AsyncIterator
 from uuid import uuid4
 
 from scripts.mcp.codex_bridge.backend import CodexBackend, ProgressCallback, TurnRequest, TurnResult
@@ -54,6 +56,7 @@ class CodexBridgeService:
     ) -> None:
         self.caller_agent = caller_agent
         self.write_lock = asyncio.Lock()
+        self._session_locks: dict[str, asyncio.Lock] = {}
         self.backend = backend
         self.session_store = session_store
         self.guard = guard
@@ -63,6 +66,50 @@ class CodexBridgeService:
     def _worktree_lock_path(self, worktree: Path) -> Path:
         digest = hashlib.sha256(str(worktree.resolve()).casefold().encode("utf-8")).hexdigest()[:12]
         return self.session_store.state_file.parent / f"write-{digest}.lock"
+
+    def _session_lock_path(self, session_id: str) -> Path:
+        digest = hashlib.sha256(session_id.encode("utf-8")).hexdigest()[:12]
+        return self.session_store.state_file.parent / f"session-{digest}.lock"
+
+    @asynccontextmanager
+    async def _session_lock(
+        self, session_id: str | None, *, deadline: float
+    ) -> AsyncIterator[None]:
+        """Serialize resumed turns for the same session across tools and processes."""
+        if not session_id:
+            yield
+            return
+        async_lock = self._session_locks.setdefault(session_id, asyncio.Lock())
+        lock_path = self._session_lock_path(session_id)
+        remaining = min(30.0, deadline - time.monotonic())
+        if remaining <= 0:
+            raise TimeoutError(f"Timed out waiting for session lock: {session_id}")
+        try:
+            await asyncio.wait_for(async_lock.acquire(), timeout=remaining)
+        except asyncio.TimeoutError as exc:
+            raise TimeoutError(f"Timed out waiting for session lock: {session_id}") from exc
+        try:
+            file_remaining = min(30.0, deadline - time.monotonic())
+            if file_remaining <= 0:
+                raise TimeoutError(f"Timed out waiting for cross-process session lock: {lock_path}")
+            async with _worktree_write_lock(lock_path, timeout_sec=file_remaining):
+                yield
+        finally:
+            async_lock.release()
+
+    @staticmethod
+    def _exception_turn_result(exc: Exception) -> TurnResult:
+        return TurnResult(
+            ok=False,
+            session_id=None,
+            structured_output=None,
+            raw_text="",
+            exit_code=-1,
+            error_message=str(exc),
+            error_kind="process_error",
+            retryable=False,
+            session_verified=False,
+        )
 
     def _record_audit(
         self,
@@ -103,6 +150,8 @@ class CodexBridgeService:
             "changed_files": response.get("changed_files", []),
             "out_of_scope_files": response.get("out_of_scope_files", []),
             "governance_hits": response.get("governance_hits", []),
+            "error_kind": response.get("error_kind", "none"),
+            "retryable": bool(response.get("retryable", False)),
             "error": response.get("error"),
         }
         try:
@@ -152,71 +201,125 @@ class CodexBridgeService:
                 }
                 return final_resp
 
-            if session_id:
-                try:
-                    await asyncio.to_thread(
-                        self.session_store.validate_resume,
-                        session_id,
-                        mode="read-only",
-                        worktree=target_wt,
-                        caller_agent=self.caller_agent,
-                    )
-                except (SessionStoreError, TimeoutError, OSError) as exc:
-                    final_resp = {
-                        "ok": False,
-                        "status": "session_denied",
-                        "caller_agent": self.caller_agent,
-                        "mode": "read-only",
-                        "session_id": session_id,
-                        "error": str(exc),
-                    }
-                    return final_resp
-
-            extra_config: dict[str, str] = {}
-            if reasoning_effort is not None:
-                extra_config["model_reasoning_effort"] = f'"{reasoning_effort}"'
-
-            full_prompt = _build_review_prompt(
-                prompt=prompt,
-                review_kind=review_kind,
-                scope_paths=scope_paths,
-            )
-            req = TurnRequest(
-                prompt=full_prompt,
-                worktree=target_wt,
-                sandbox_mode="read-only",
-                output_schema_path=REVIEW_SCHEMA_PATH,
-                session_id=session_id,
-                model=model,
-                timeout_sec=timeout_sec,
-                extra_config=extra_config,
-            )
+            deadline = time.monotonic() + max(1, int(timeout_sec))
             try:
-                res = await self.backend.run_turn(req, progress_cb=progress_cb)
-            except Exception as exc:
-                res = TurnResult(False, session_id, None, "", error_message=str(exc))
+                async with self._session_lock(session_id, deadline=deadline):
+                    if session_id:
+                        try:
+                            await asyncio.to_thread(
+                                self.session_store.validate_resume,
+                                session_id,
+                                mode="read-only",
+                                worktree=target_wt,
+                                caller_agent=self.caller_agent,
+                            )
+                        except (SessionStoreError, TimeoutError, OSError) as exc:
+                            final_resp = {
+                                "ok": False,
+                                "status": "session_denied",
+                                "caller_agent": self.caller_agent,
+                                "mode": "read-only",
+                                "session_id": session_id,
+                                "error_kind": "none",
+                                "retryable": False,
+                                "error": str(exc),
+                            }
+                            return final_resp
 
-            if res.ok and res.session_id:
-                try:
-                    await asyncio.to_thread(
-                        self.session_store.record_turn,
-                        res.session_id,
-                        mode="read-only",
-                        worktree=target_wt,
-                        caller_agent=self.caller_agent,
-                        record_id=None,
+                    remaining_sec = math.ceil(deadline - time.monotonic())
+                    if remaining_sec <= 0:
+                        final_resp = {
+                            "ok": False,
+                            "status": "timed_out",
+                            "caller_agent": self.caller_agent,
+                            "mode": "read-only",
+                            "session_id": session_id,
+                            "error_kind": "timed_out",
+                            "retryable": False,
+                            "error": "Timeout budget exhausted waiting for session lock",
+                            "meta": {"timed_out": True},
+                        }
+                        return final_resp
+
+                    extra_config: dict[str, str] = {}
+                    if reasoning_effort is not None:
+                        extra_config["model_reasoning_effort"] = f'"{reasoning_effort}"'
+
+                    full_prompt = _build_review_prompt(
+                        prompt=prompt,
+                        review_kind=review_kind,
+                        scope_paths=scope_paths,
                     )
-                except (SessionStoreError, TimeoutError, OSError) as exc:
+                    req = TurnRequest(
+                        prompt=full_prompt,
+                        worktree=target_wt,
+                        sandbox_mode="read-only",
+                        output_schema_path=REVIEW_SCHEMA_PATH,
+                        session_id=session_id,
+                        model=model,
+                        timeout_sec=remaining_sec,
+                        extra_config=extra_config,
+                    )
+                    try:
+                        res = await self.backend.run_turn(req, progress_cb=progress_cb)
+                    except Exception as exc:
+                        res = self._exception_turn_result(exc)
+
+                    if res.ok and res.session_id and res.session_verified:
+                        try:
+                            await asyncio.to_thread(
+                                self.session_store.record_turn,
+                                res.session_id,
+                                mode="read-only",
+                                worktree=target_wt,
+                                caller_agent=self.caller_agent,
+                                record_id=None,
+                            )
+                        except (SessionStoreError, TimeoutError, OSError) as exc:
+                            final_resp = {
+                                "ok": False,
+                                "status": "session_store_failed",
+                                "caller_agent": self.caller_agent,
+                                "mode": "read-only",
+                                "session_id": res.session_id,
+                                "review": res.structured_output,
+                                "raw_text": res.raw_text,
+                                "schema_fallback": res.schema_fallback,
+                                "error_kind": res.error_kind,
+                                "retryable": False,
+                                "error": f"Failed to persist session record: {exc}",
+                                "meta": {
+                                    "exit_code": res.exit_code,
+                                    "timed_out": res.timed_out,
+                                    "event_count": res.event_count,
+                                    "duration_ms": res.duration_ms,
+                                    "stderr_excerpt": res.stderr_excerpt,
+                                    "reasoning_effort": reasoning_effort,
+                                },
+                            }
+                            return final_resp
+
+                    review_status = (
+                        "timed_out"
+                        if res.timed_out
+                        else (
+                            res.error_kind
+                            if res.error_kind in ("quota_exhausted", "rate_limited")
+                            else ("completed" if res.ok else "failed")
+                        )
+                    )
                     final_resp = {
-                        "ok": False,
-                        "status": "session_store_failed",
+                        "ok": res.ok,
+                        "status": review_status,
                         "caller_agent": self.caller_agent,
                         "mode": "read-only",
                         "session_id": res.session_id,
                         "review": res.structured_output,
-                        "raw_text": res.raw_text,
+                        "raw_text": res.raw_text if (res.schema_fallback or not res.ok) else "",
                         "schema_fallback": res.schema_fallback,
-                        "error": f"Failed to persist session record: {exc}",
+                        "error_kind": res.error_kind,
+                        "retryable": res.retryable,
+                        "error": res.error_message,
                         "meta": {
                             "exit_code": res.exit_code,
                             "timed_out": res.timed_out,
@@ -227,29 +330,19 @@ class CodexBridgeService:
                         },
                     }
                     return final_resp
-
-            final_resp = {
-                "ok": res.ok,
-                "status": "timed_out"
-                if res.timed_out
-                else ("completed" if res.ok else "failed"),
-                "caller_agent": self.caller_agent,
-                "mode": "read-only",
-                "session_id": res.session_id,
-                "review": res.structured_output,
-                "raw_text": res.raw_text if (res.schema_fallback or not res.ok) else "",
-                "schema_fallback": res.schema_fallback,
-                "error": res.error_message,
-                "meta": {
-                    "exit_code": res.exit_code,
-                    "timed_out": res.timed_out,
-                    "event_count": res.event_count,
-                    "duration_ms": res.duration_ms,
-                    "stderr_excerpt": res.stderr_excerpt,
-                    "reasoning_effort": reasoning_effort,
-                },
-            }
-            return final_resp
+            except TimeoutError as exc:
+                final_resp = {
+                    "ok": False,
+                    "status": "timed_out",
+                    "caller_agent": self.caller_agent,
+                    "mode": "read-only",
+                    "session_id": session_id,
+                    "error_kind": "timed_out",
+                    "retryable": False,
+                    "error": str(exc),
+                    "meta": {"timed_out": True},
+                }
+                return final_resp
         except asyncio.CancelledError:
             final_resp = {
                 "ok": False,
@@ -316,129 +409,158 @@ class CodexBridgeService:
                 return final_resp
 
             lock_path = self._worktree_lock_path(Path(worktree))
-            lock_budget = max(0.5, min(30.0, deadline - time.monotonic()))
+            lock_budget = min(30.0, deadline - time.monotonic())
+            if lock_budget <= 0:
+                raise TimeoutError(f"Timed out waiting for worktree write lock: {lock_path}")
             try:
-                async with self.write_lock:
-                    async with _worktree_write_lock(lock_path, timeout_sec=lock_budget):
-                        try:
-                            preflight = await asyncio.to_thread(
-                                self.guard.check_write_preflight,
-                                caller_agent=self.caller_agent,
-                                record_id=record_id,
-                                worktree=worktree,
-                                allowed_paths=allowed_paths,
-                            )
-                        except Exception as exc:
-                            final_resp = {
-                                "ok": False,
-                                "status": "audit_failed",
-                                "caller_agent": self.caller_agent,
-                                "record_id": record_id,
-                                "mode": "workspace-write",
-                                "session_id": session_id,
-                                "error": f"Pre-flight governance check failed: {exc}",
-                            }
-                            return final_resp
-
-                        if (
-                            not preflight.ok
-                            or preflight.worktree is None
-                            or preflight.baseline is None
-                        ):
-                            final_resp = {
-                                "ok": False,
-                                "status": "authorization_denied",
-                                "caller_agent": self.caller_agent,
-                                "record_id": record_id,
-                                "mode": "workspace-write",
-                                "session_id": session_id,
-                                "error": preflight.reason,
-                            }
-                            return final_resp
-
-                        resolved_wt_str = str(preflight.worktree)
-                        if session_id:
+                try:
+                    await asyncio.wait_for(self.write_lock.acquire(), timeout=lock_budget)
+                except asyncio.TimeoutError as exc:
+                    raise TimeoutError(
+                        f"Timed out waiting for worktree write lock: {lock_path}"
+                    ) from exc
+                try:
+                    wt_file_budget = min(30.0, deadline - time.monotonic())
+                    if wt_file_budget <= 0:
+                        raise TimeoutError(
+                            f"Timed out waiting for cross-process worktree write lock: {lock_path}"
+                        )
+                    async with _worktree_write_lock(lock_path, timeout_sec=wt_file_budget):
+                        async with self._session_lock(session_id, deadline=deadline):
                             try:
-                                await asyncio.to_thread(
-                                    self.session_store.validate_resume,
-                                    session_id,
-                                    mode="workspace-write",
-                                    worktree=preflight.worktree,
+                                preflight = await asyncio.to_thread(
+                                    self.guard.check_write_preflight,
                                     caller_agent=self.caller_agent,
                                     record_id=record_id,
+                                    worktree=worktree,
+                                    allowed_paths=allowed_paths,
                                 )
-                            except (SessionStoreError, TimeoutError, OSError) as exc:
+                            except Exception as exc:
                                 final_resp = {
                                     "ok": False,
-                                    "status": "session_denied",
+                                    "status": "audit_failed",
                                     "caller_agent": self.caller_agent,
                                     "record_id": record_id,
                                     "mode": "workspace-write",
                                     "session_id": session_id,
-                                    "error": str(exc),
+                                    "error_kind": "process_error",
+                                    "retryable": False,
+                                    "error": f"Pre-flight governance check failed: {exc}",
                                 }
                                 return final_resp
 
-                        remaining_sec = int(deadline - time.monotonic())
-                        if remaining_sec <= 0:
-                            final_resp = {
-                                "ok": False,
-                                "status": "timed_out",
-                                "caller_agent": self.caller_agent,
-                                "record_id": record_id,
-                                "mode": "workspace-write",
-                                "session_id": session_id,
-                                "error": "Timeout budget exhausted during pre-flight checks",
-                                "meta": {"timed_out": True},
-                            }
-                            return final_resp
+                            if (
+                                not preflight.ok
+                                or preflight.worktree is None
+                                or preflight.baseline is None
+                            ):
+                                final_resp = {
+                                    "ok": False,
+                                    "status": "authorization_denied",
+                                    "caller_agent": self.caller_agent,
+                                    "record_id": record_id,
+                                    "mode": "workspace-write",
+                                    "session_id": session_id,
+                                    "error_kind": "none",
+                                    "retryable": False,
+                                    "error": preflight.reason,
+                                }
+                                return final_resp
 
-                        extra_config: dict[str, str] = {}
-                        if reasoning_effort is not None:
-                            extra_config["model_reasoning_effort"] = f'"{reasoning_effort}"'
+                            resolved_wt_str = str(preflight.worktree)
+                            if session_id:
+                                try:
+                                    await asyncio.to_thread(
+                                        self.session_store.validate_resume,
+                                        session_id,
+                                        mode="workspace-write",
+                                        worktree=preflight.worktree,
+                                        caller_agent=self.caller_agent,
+                                        record_id=record_id,
+                                    )
+                                except (SessionStoreError, TimeoutError, OSError) as exc:
+                                    final_resp = {
+                                        "ok": False,
+                                        "status": "session_denied",
+                                        "caller_agent": self.caller_agent,
+                                        "record_id": record_id,
+                                        "mode": "workspace-write",
+                                        "session_id": session_id,
+                                        "error_kind": "none",
+                                        "retryable": False,
+                                        "error": str(exc),
+                                    }
+                                    return final_resp
 
-                        full_prompt = _build_implement_prompt(
-                            plan=plan,
-                            allowed_paths=preflight.normalized_allowed_paths,
-                            acceptance_criteria=acceptance_criteria,
-                            checks=checks,
-                            record_id=record_id,
-                        )
-                        req = TurnRequest(
-                            prompt=full_prompt,
-                            worktree=preflight.worktree,
-                            sandbox_mode="workspace-write",
-                            output_schema_path=IMPLEMENT_SCHEMA_PATH,
-                            session_id=session_id,
-                            model=model,
-                            timeout_sec=remaining_sec,
-                            extra_config=extra_config,
-                        )
-                        audit = None
-                        audit_error: str | None = None
-                        try:
-                            res = await self.backend.run_turn(req, progress_cb=progress_cb)
-                        except Exception as exc:
-                            res = TurnResult(False, None, None, "", error_message=str(exc))
-                        finally:
+                            remaining_sec = math.ceil(deadline - time.monotonic())
+                            if remaining_sec <= 0:
+                                final_resp = {
+                                    "ok": False,
+                                    "status": "timed_out",
+                                    "caller_agent": self.caller_agent,
+                                    "record_id": record_id,
+                                    "mode": "workspace-write",
+                                    "session_id": session_id,
+                                    "error_kind": "timed_out",
+                                    "retryable": False,
+                                    "error": "Timeout budget exhausted during pre-flight checks",
+                                    "meta": {"timed_out": True},
+                                }
+                                return final_resp
+
+                            extra_config: dict[str, str] = {}
+                            if reasoning_effort is not None:
+                                extra_config["model_reasoning_effort"] = f'"{reasoning_effort}"'
+
+                            full_prompt = _build_implement_prompt(
+                                plan=plan,
+                                allowed_paths=preflight.normalized_allowed_paths,
+                                acceptance_criteria=acceptance_criteria,
+                                checks=checks,
+                                record_id=record_id,
+                            )
+                            req = TurnRequest(
+                                prompt=full_prompt,
+                                worktree=preflight.worktree,
+                                sandbox_mode="workspace-write",
+                                output_schema_path=IMPLEMENT_SCHEMA_PATH,
+                                session_id=session_id,
+                                model=model,
+                                timeout_sec=remaining_sec,
+                                extra_config=extra_config,
+                            )
+                            audit = None
+                            audit_error: str | None = None
                             try:
-                                audit = await asyncio.to_thread(
-                                    self.guard.audit_write_postflight,
-                                    caller_agent=self.caller_agent,
-                                    record_id=record_id,
-                                    baseline=preflight.baseline,
-                                    allowed_paths=preflight.normalized_allowed_paths,
-                                )
-                                last_audit_changed = list(audit.changed_files)
+                                res = await self.backend.run_turn(req, progress_cb=progress_cb)
                             except Exception as exc:
-                                audit_error = str(exc)
+                                res = self._exception_turn_result(exc)
+                            finally:
+                                try:
+                                    audit = await asyncio.to_thread(
+                                        self.guard.audit_write_postflight,
+                                        caller_agent=self.caller_agent,
+                                        record_id=record_id,
+                                        baseline=preflight.baseline,
+                                        allowed_paths=preflight.normalized_allowed_paths,
+                                    )
+                                    last_audit_changed = list(audit.changed_files)
+                                except Exception as exc:
+                                    audit_error = str(exc)
 
-                        final_resp = await self._finish_implementation(
-                            res=res, preflight=preflight, audit=audit, audit_error=audit_error,
-                            record_id=record_id, checks=checks, acceptance_criteria=acceptance_criteria,
-                            reasoning_effort=reasoning_effort,
-                        )
-                        return final_resp
+                            final_resp = await self._finish_implementation(
+                                res=res,
+                                preflight=preflight,
+                                audit=audit,
+                                audit_error=audit_error,
+                                record_id=record_id,
+                                checks=checks,
+                                acceptance_criteria=acceptance_criteria,
+                                reasoning_effort=reasoning_effort,
+                            )
+                            return final_resp
+                finally:
+                    self.write_lock.release()
             except TimeoutError as exc:
                 final_resp = {
                     "ok": False,
@@ -447,6 +569,8 @@ class CodexBridgeService:
                     "record_id": record_id,
                     "mode": "workspace-write",
                     "session_id": session_id,
+                    "error_kind": "timed_out",
+                    "retryable": False,
                     "error": str(exc),
                     "meta": {"timed_out": True},
                 }
@@ -499,7 +623,17 @@ class CodexBridgeService:
                 "record_id": record_id,
                 "mode": "workspace-write",
                 "session_id": res.session_id,
+                "error_kind": res.error_kind,
+                "retryable": False,
                 "error": f"Post-flight audit failed: {audit_error}",
+                "meta": {
+                    "exit_code": res.exit_code,
+                    "timed_out": res.timed_out,
+                    "event_count": res.event_count,
+                    "duration_ms": res.duration_ms,
+                    "stderr_excerpt": res.stderr_excerpt,
+                    "reasoning_effort": reasoning_effort,
+                },
             }
             return final_resp
 
@@ -511,6 +645,8 @@ class CodexBridgeService:
                 "record_id": record_id,
                 "mode": "workspace-write",
                 "session_id": res.session_id,
+                "error_kind": res.error_kind,
+                "retryable": False,
                 "error": (
                     "Codex modified files outside allowed_paths or hit unauthorized "
                     "governance_structure paths. Working tree was preserved without "
@@ -550,7 +686,7 @@ class CodexBridgeService:
             and set(checks or []).issubset({r["command"] for r in runs})
             and all(r["exit_code"] == 0 for r in runs)
         )
-        if success and res.session_id:
+        if res.session_id and res.session_verified and preflight.worktree is not None:
             try:
                 await asyncio.to_thread(
                     self.session_store.record_turn,
@@ -572,6 +708,8 @@ class CodexBridgeService:
                     "governance_hits": audit.governance_hits,
                     "diff_stat": audit.diff_stat,
                     "implementation": res.structured_output,
+                    "error_kind": res.error_kind,
+                    "retryable": res.retryable,
                     "error": f"Failed to persist session record: {exc}",
                     "meta": {
                         "exit_code": res.exit_code,
@@ -588,9 +726,13 @@ class CodexBridgeService:
             "timed_out"
             if res.timed_out
             else (
-                "partial"
-                if not success and derived_status == "completed"
-                else derived_status
+                res.error_kind
+                if res.error_kind in ("quota_exhausted", "rate_limited")
+                else (
+                    "partial"
+                    if not success and derived_status == "completed"
+                    else derived_status
+                )
             )
         )
         final_resp = {
@@ -608,6 +750,8 @@ class CodexBridgeService:
             if (res.schema_fallback or not res.ok)
             else "",
             "schema_fallback": res.schema_fallback,
+            "error_kind": res.error_kind,
+            "retryable": res.retryable,
             "error": res.error_message,
             "meta": {
                 "exit_code": res.exit_code,

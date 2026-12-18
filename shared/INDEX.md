@@ -24,6 +24,9 @@ to their package-local shared directory.
   repository artifacts and transient staging files.
 - `shared/governance/git_integration_policy.md`: conservative merge preflight, stop
   conditions, post-merge validation, and rollback guidance.
+- `shared/governance/codex_bridge_protocol.md`: Antigravity–Codex MCP bridge advisory
+  usage guidance, single-session continuity, quota/rate-limit circuit-breaking, and
+  TASK-record checkpoint recovery.
 - `shared/governance/agent_governance.yaml`: also registers managed public publishers;
   `scripts/publishing/sync_public_projections.py` synchronizes every registered projection
   after a source update reaches `main`.

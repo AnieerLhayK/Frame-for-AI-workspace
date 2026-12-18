@@ -21,6 +21,11 @@ from scripts.mcp.codex_bridge.backend import (
     TurnRequest,
     TurnResult,
 )
+from scripts.mcp.codex_bridge.diagnostics import (
+    classify_turn_failure,
+    extract_event_codes,
+    extract_event_error,
+)
 from scripts.workspace.runtime_logging import MAX_BYTES, BoundedLog
 
 # Env keys explicitly preserved for Windows + Codex CLI authentication.
@@ -286,6 +291,9 @@ class ExecJsonBackend(CodexBackend):
                 raw_text="",
                 exit_code=-1,
                 error_message=f"Staging directory is not writable ({staging}): {exc}",
+                error_kind="process_error",
+                retryable=False,
+                session_verified=False,
             )
 
         with tmp_ctx as tmp_dir:
@@ -300,6 +308,9 @@ class ExecJsonBackend(CodexBackend):
                     raw_text="",
                     exit_code=-1,
                     error_message=str(exc),
+                    error_kind="process_error",
+                    retryable=False,
+                    session_verified=False,
                 )
 
             env = build_codex_env(self._extra_env)
@@ -332,13 +343,17 @@ class ExecJsonBackend(CodexBackend):
                         pass
 
             session_id: str | None = None
+            thread_started_count = 0
+            thread_id_mismatch = False
             completed = invalid = False
             last_assistant_text = ""
             event_count = 0
+            event_errors: list[str] = []
+            event_codes: list[str] = []
             stderr_buf = bytearray()
 
             async def _read_stdout() -> None:
-                nonlocal completed, invalid, session_id, last_assistant_text, event_count
+                nonlocal completed, invalid, session_id, thread_started_count, thread_id_mismatch, last_assistant_text, event_count
                 assert proc.stdout is not None
                 while True:
                     raw_line = await proc.stdout.readline()
@@ -361,10 +376,21 @@ class ExecJsonBackend(CodexBackend):
                         completed = True
                     if event.get("type") in ("turn.failed", "error"):
                         invalid = True
-                    if found_sid:
-                        if session_id or (request.session_id and request.session_id != found_sid):
+                        for code in extract_event_codes(event):
+                            if code not in event_codes and len(event_codes) < 20:
+                                event_codes.append(code)
+                        ev_err = extract_event_error(event)
+                        if ev_err and len(event_errors) < 10:
+                            event_errors.append(ev_err)
+                    if event.get("type") == "thread.started":
+                        thread_started_count += 1
+                        if found_sid is None or thread_started_count > 1 or (
+                            request.session_id and request.session_id != found_sid
+                        ):
+                            thread_id_mismatch = True
                             invalid = True
-                        session_id = found_sid
+                        else:
+                            session_id = found_sid
                     found_text = extract_assistant_text(event)
                     if found_text is not None:
                         last_assistant_text = found_text
@@ -426,15 +452,40 @@ class ExecJsonBackend(CodexBackend):
             duration_ms = int((time.monotonic() - started) * 1000)
             stderr_excerpt = stderr_full[-2000:]
 
+            session_verified = (
+                thread_started_count == 1
+                and not thread_id_mismatch
+                and session_id is not None
+            )
+
+            code_tuple = tuple(event_codes)
+
             if timed_out:
+                err_tuple = tuple(event_errors)
+                timeout_msg = f"Codex execution timed out after {request.timeout_sec}s"
+                classification = classify_turn_failure(
+                    ok=False,
+                    timed_out=True,
+                    schema_fallback=False,
+                    exit_code=-1,
+                    error_message=timeout_msg,
+                    stderr_excerpt=stderr_excerpt,
+                    event_errors=err_tuple,
+                    event_codes=code_tuple,
+                )
                 return TurnResult(
                     ok=False,
-                    session_id=session_id,
+                    session_id=session_id if session_verified else None,
                     structured_output=None,
                     raw_text=last_assistant_text,
                     exit_code=-1,
                     timed_out=True,
-                    error_message=f"Codex execution timed out after {request.timeout_sec}s",
+                    error_message=classification.summary or timeout_msg,
+                    error_kind=classification.error_kind,
+                    retryable=classification.retryable,
+                    event_errors=err_tuple,
+                    event_codes=code_tuple,
+                    session_verified=session_verified,
                     stderr_excerpt=stderr_excerpt,
                     event_count=event_count,
                     duration_ms=duration_ms,
@@ -447,14 +498,31 @@ class ExecJsonBackend(CodexBackend):
                     last_assistant_text = file_text
 
             exit_code = proc.returncode if proc.returncode is not None else -1
-            if exit_code != 0 or invalid or not completed or not session_id:
+            if exit_code != 0 or invalid or not completed or not session_verified:
+                err_tuple = tuple(event_errors)
+                base_msg = f"Codex failed or incomplete JSONL stream (exit {exit_code})"
+                classification = classify_turn_failure(
+                    ok=False,
+                    timed_out=False,
+                    schema_fallback=False,
+                    exit_code=exit_code,
+                    error_message=base_msg,
+                    stderr_excerpt=stderr_excerpt,
+                    event_errors=err_tuple,
+                    event_codes=code_tuple,
+                )
                 return TurnResult(
                     ok=False,
-                    session_id=session_id,
+                    session_id=session_id if session_verified else None,
                     structured_output=None,
                     raw_text=last_assistant_text,
                     exit_code=exit_code,
-                    error_message=f"Codex failed or incomplete JSONL stream (exit {exit_code})",
+                    error_message=classification.summary or base_msg,
+                    error_kind=classification.error_kind,
+                    retryable=classification.retryable,
+                    event_errors=err_tuple,
+                    event_codes=code_tuple,
+                    session_verified=session_verified,
                     stderr_excerpt=stderr_excerpt,
                     event_count=event_count,
                     duration_ms=duration_ms,
@@ -471,6 +539,16 @@ class ExecJsonBackend(CodexBackend):
                     structured = None
                     schema_fallback = True
 
+            classification = classify_turn_failure(
+                ok=not schema_fallback,
+                timed_out=False,
+                schema_fallback=schema_fallback,
+                exit_code=0,
+                error_message=None,
+                stderr_excerpt=stderr_excerpt,
+                event_errors=tuple(event_errors),
+                event_codes=code_tuple,
+            )
             return TurnResult(
                 ok=not schema_fallback,
                 session_id=session_id,
@@ -478,6 +556,12 @@ class ExecJsonBackend(CodexBackend):
                 raw_text=last_assistant_text,
                 schema_fallback=schema_fallback,
                 exit_code=0,
+                error_message=classification.summary if schema_fallback else None,
+                error_kind=classification.error_kind,
+                retryable=classification.retryable,
+                event_errors=tuple(event_errors),
+                event_codes=code_tuple,
+                session_verified=session_verified,
                 stderr_excerpt=stderr_excerpt,
                 event_count=event_count,
                 duration_ms=duration_ms,
