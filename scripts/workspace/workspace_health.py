@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import configparser
 import json
 import os
 import subprocess
 import sys
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
+from importlib.metadata import distributions
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
@@ -493,6 +495,51 @@ def check_tests(
     return CheckResult("tests", "PASS", "Workspace script tests passed.", payload)
 
 
+def python_base_inventory(prefix: Path) -> dict[str, list[str]]:
+    """Capture metadata only, without importing packages or executing .pth files."""
+    packages = distributions(path=[str(prefix / "Lib" / "site-packages")])
+    return {
+        "python": sorted(f"{d.metadata['Name']}=={d.version}" for d in packages),
+        "conda": sorted(p.stem for p in (prefix / "conda-meta").glob("*.json")),
+    }
+
+
+def check_python_base(prefix: Path | None = None, runner=run_process) -> CheckResult:
+    check = "python_base"
+    try:
+        if prefix is None:
+            if os.name != "nt":
+                return CheckResult(check, "SKIPPED", "Windows Anaconda host only.")
+            registry = WORKSPACE_ROOT / "PROJECT_CONTEXT/tasks/registry/domains/continuity.yaml"
+            tasks = yaml.safe_load(registry.read_text(encoding="utf-8"))["tasks"]
+            scopes = tasks["python_environment_maintenance"]["write_scope"]
+            prefix = next(Path(s).parent for s in scopes if s.endswith("/workspace-python-baseline.json"))
+        baseline = json.loads((prefix / "workspace-python-baseline.json").read_text(encoding="utf-8"))
+        actual = python_base_inventory(prefix)
+        config = configparser.ConfigParser(interpolation=None)
+        config.read(prefix / "pip.ini", encoding="utf-8")
+        guards = {name: config.getboolean(name, "require-virtualenv", fallback=False)
+                  for name in ("install", "uninstall")}
+        guards["conda"] = (prefix / "conda-meta/frozen").is_file()
+        drift = {}
+        for kind, entries in actual.items():
+            expected = baseline[kind]
+            if not isinstance(expected, list) or not all(isinstance(x, str) for x in expected):
+                raise ValueError(f"Invalid {kind} inventory")
+            if entries != sorted(expected):
+                drift[kind] = {"added": sorted(set(entries) - set(expected)),
+                               "removed": sorted(set(expected) - set(entries))}
+        result = runner([str(prefix / "python.exe"), "-IB", "-m", "pip",
+                         "--disable-pip-version-check", "check"])
+        details = {"guards": guards, "counts": {k: len(v) for k, v in actual.items()},
+                   "drift": drift, "pip_check": (result.stdout + result.stderr).strip()[:1200]}
+        if drift or not all(guards.values()) or result.returncode:
+            return CheckResult(check, "FAIL", "Review base guards, dependencies and drift.", details)
+        return CheckResult(check, "PASS", f"Base protected, {len(actual['python'])} Python packages.", details)
+    except (OSError, ValueError, KeyError, TypeError, StopIteration, configparser.Error, yaml.YAMLError) as exc:
+        return CheckResult(check, "ERROR", f"Cannot verify Anaconda base: {exc}")
+
+
 def run_health(
     *,
     with_tests: bool = False,
@@ -500,6 +547,7 @@ def run_health(
     hygiene_checker: Callable[[], CheckResult] = check_hygiene,
     hermes_guard_checker: Callable[[], CheckResult] = check_hermes_guard,
     platform_guard_checker: Callable[[], CheckResult] = check_platform_agent_guards,
+    python_base_checker: Callable[[], CheckResult] = check_python_base,
 ) -> dict[str, Any]:
     checks = [
         check_bootstrap(runner),
@@ -510,6 +558,7 @@ def run_health(
         hermes_guard_checker(),
         platform_guard_checker(),
         check_deepseek_desktop_contract(),
+        python_base_checker(),
     ]
     if with_tests:
         checks.append(check_tests(runner))

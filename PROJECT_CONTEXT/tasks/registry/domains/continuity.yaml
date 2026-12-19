@@ -555,10 +555,10 @@ tasks:
     - git diff --check
   python_environment_maintenance:
     use_when:
-    - Backing up, repairing or pruning explicitly approved pip packages in the local
-      Anaconda base environment.
+    - Maintaining approved Anaconda base packages, its pip and Conda guards and its
+      local inventory baseline.
     use_when_zh:
-    - 备份、修复或精简本机 Anaconda base 中用户明确批准的 pip 包。
+    - 维护用户明确批准的 Anaconda base 包、pip 与 Conda 保护及本机清单基线。
     required:
     - AGENTS.md
     - shared/governance/agent_governance_policy.md
@@ -570,6 +570,12 @@ tasks:
     - Use a new per-task staging directory. Back up the package inventory and affected
       files before changes. Roll back regressions and retain backups on incomplete
       verification.
+    - Keep project dependencies out of base. Never bypass guards for project work.
+      Limit maintenance exceptions to the approved command, then verify both guards
+      and a non-base environment.
+    - Review the package delta before refreshing workspace-python-baseline.json. Never
+      accept unexpected changes automatically. Check workspace health after updating
+      the baseline.
     optional:
     - Project-specific smoke tests for affected consumers
     ignore:
@@ -583,6 +589,9 @@ tasks:
     write_scope:
     - D:/CODER/python/anaconda/Lib/site-packages/
     - D:/CODER/python/anaconda/Scripts/
+    - D:/CODER/python/anaconda/pip.ini
+    - D:/CODER/python/anaconda/conda-meta/frozen
+    - D:/CODER/python/anaconda/workspace-python-baseline.json
     - ${DATA_ROOT}/codex/cache/staging/anaconda-base/
     validation:
     - D:/CODER/python/anaconda/python.exe -IB -m pip --disable-pip-version-check check

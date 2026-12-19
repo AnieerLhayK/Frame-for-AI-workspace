@@ -11,6 +11,7 @@ HEALTH_GROUPS = (
             ("bootstrap", "Manifest/source root"),
             ("knowledge", "Knowledge index"),
             ("links", "Platform links"),
+            ("python_base", "Anaconda base protection and package drift"),
         ),
     ),
     (
