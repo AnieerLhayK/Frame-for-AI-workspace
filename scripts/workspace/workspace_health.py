@@ -331,7 +331,7 @@ def check_hermes_guard(
     from scripts.workspace.hermes_skill_deployment import status as approval_status
     runtime_status = approval_status(config_path.parent)
     if runtime_status["status"] != "PASS":
-        findings.append("Hermes approval adapter/fallback state is not healthy")
+        findings.append(runtime_status.get("reason") or "Hermes approval adapter/fallback state is not healthy")
     for name, args in (("skill_manage", {"action": "create", "name": "health-probe"}),
                        ("terminal", {"command": "python arbitrary_mutation.py"}),
                        ("execute_code", {"code": "pass"})):
@@ -351,7 +351,9 @@ def check_hermes_guard(
     return CheckResult(
         "hermes-guard",
         "PASS",
-        "Hermes hooks and behavioral approval probes passed.",
+        ("Hermes hooks, offline approval guard and isolated chat gateway verified."
+         if runtime_status.get("gateway_profile") == "isolated_chat"
+         else "Hermes hooks and behavioral approval probes passed."),
         {"skill_approval": runtime_status},
     )
 

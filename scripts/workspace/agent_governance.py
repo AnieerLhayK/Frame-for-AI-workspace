@@ -343,7 +343,7 @@ def main() -> int:
         payload = {"status": "ERROR", "error": str(exc)}
 
     render(payload, args.format)
-    if payload["status"] in {"PASS", "WARNING", "ALLOW", "CREATED"}:
+    if payload["status"] in {"PASS", "WARNING", "ALLOW", "CREATED", "APPROVED"}:
         return 0
     return 2 if payload["status"] == "DENY" else 1
 
