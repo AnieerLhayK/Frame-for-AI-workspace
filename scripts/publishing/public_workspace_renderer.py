@@ -2,9 +2,44 @@
 from __future__ import annotations
 import json
 from pathlib import Path
+
+import yaml
+
 from scripts.workspace.runtime import WORKSPACE_ROOT
 from scripts.publishing.readme_templates import load_template, render_template
 from scripts.publishing.publish_policy import scrub_content
+
+
+def generate_public_ci(source: str) -> str:
+    """Keep the shared CI matrix, targeting only contracts shipped in Frame."""
+    workflow = yaml.safe_load(source)
+    # PyYAML interprets the unquoted Actions trigger key as YAML 1.1 true.
+    if True in workflow:
+        workflow["on"] = workflow.pop(True)
+    steps = workflow["jobs"]["checks"]["steps"]
+    targets = {
+        "Check governance contracts": (
+            "scripts/tests/validation/test_manifest_portability.py "
+            "scripts/tests/workspace/test_manifest_loader.py",
+            "governance",
+        ),
+        "Exercise Windows paths, file locks and disk scans": (
+            "scripts/tests/reporting/test_path_portability.py "
+            "scripts/tests/workspace/test_runtime_logging.py",
+            "windows",
+        ),
+    }
+    for step in steps:
+        if step.get("name") in targets:
+            tests, suite = targets.pop(step["name"])
+            step["run"] = f'python -m pytest -q {tests} --junitxml="$RUNNER_TEMP/results/{suite}.xml"'
+            if suite == "windows":
+                step["name"] = "Exercise Windows paths and file locks"
+    if targets:
+        raise ValueError(f"Missing CI steps for Frame: {sorted(targets)}")
+    steps[:] = [step for step in steps
+                if step.get("working-directory") != "skills/internal/governance/disk-scan-reporter"]
+    return yaml.safe_dump(workflow, sort_keys=False, width=1000)
 
 EXTENSION_LAYER_READMES: dict[str, str] = {
     "skills/internal": load_template("frame/skills.md"),

@@ -47,6 +47,7 @@ from scripts.publishing.public_workspace_renderer import (
     generate_path_mapping_md,
     generate_public_agent_guidance,
     generate_public_architecture_md,
+    generate_public_ci,
     generate_public_manifest,
     generate_public_mcp_readme,
     generate_public_readme,
@@ -235,6 +236,11 @@ def main() -> int:
                     in_skeleton = True
                     break
             if in_skeleton:
+                continue
+
+            if rel_path_norm == ".github/workflows/ci.yml":
+                write_file(out_dir, rel_path_norm, generate_public_ci(src_file.read_text(encoding="utf-8")))
+                counts["templated"] += 1
                 continue
 
             # Copy with or without scrubbing
