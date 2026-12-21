@@ -26,3 +26,6 @@ topics:
     - path: WORKSPACE_ENGINEERING/methods/skill_engineering/personal_corpus_preparation.md
       layer: workspace_engineering
       purpose: Reusable method for preparing personal corpora before generation.
+    - path: WORKSPACE_ENGINEERING/methods/skill_engineering/evolution_patterns.md
+      layer: workspace_engineering
+      purpose: Incremental skill evolution and runtime drift repair patterns.

@@ -1,5 +1,9 @@
 # Runtime Loop Patterns
 
+- Evidence level: Validated locally
+- Status: active
+- Updated: 2026-12-20
+
 Runtime loop records turn user-visible drift into auditable evolution.
 
 ## Diagnosis Packet
@@ -70,7 +74,7 @@ Currently, all runtime loop IDs (DIAG-, HANDOFF-, PATCH-, VAL-, GEN-) and ledger
 
 ### Template-First Packet Creation Works
 
-The initial runtime loop design created reusable templates (`packages/character-system/shared/templates/diagnosis_packet.md`, `handoff_packet.md`, etc.) before any real instance. When the first generalization note was needed, the template guided its structure without requiring redesign. This validates the "template-first" approach for runtime loop infrastructure.
+The initial runtime loop design created reusable templates (`packages/character-system/shared/templates/diagnosis_packet.template.md`, `handoff_packet.md`, etc.) before any real instance. When the first generalization note was needed, the template guided its structure without requiring redesign. This validates the "template-first" approach for runtime loop infrastructure.
 
 ### Ledger Update After Every Loop Completion
 

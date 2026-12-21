@@ -1,5 +1,9 @@
 # Prompt Engineering Notes
 
+- Evidence level: Observed
+- Status: active
+- Updated: 2026-07-27
+
 These notes record prompt structures that have reduced drift during workspace maintenance.
 
 ## Explicit Task Boundary

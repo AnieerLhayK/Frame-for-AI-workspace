@@ -1,5 +1,9 @@
 # Portability Patterns
 
+- Evidence level: Observed
+- Status: active
+- Updated: 2026-12-05
+
 Portability work makes a workspace recoverable after local paths change.
 
 ## Avoid Scattered Hardcoded Paths

@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import shutil
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +20,7 @@ from scripts.mcp.codex_bridge.prompts import (
 )
 from scripts.mcp.codex_bridge.service import CodexBridgeService as CodexBridgeService
 from scripts.mcp.codex_bridge.session_store import SessionStore
+from scripts.workspace.runtime_logging import BoundedLog
 
 _BRIDGE_INSTRUCTIONS = """\
 Antigravity <-> Codex CLI governed bridge (2 tools: codex_discuss_and_review, codex_implement).
@@ -35,6 +37,7 @@ Canonical policy: shared/governance/codex_bridge_protocol.md
 3. Prompt & quota economy:
    - Pass exact file paths, line ranges, and diff refs instead of pasting whole workspace files.
    - Scale reasoning_effort to task difficulty (low/medium for routine turns, high/xhigh for complex design or security/concurrency review).
+   - Antigravity MCP clients enforce a ~180s hard call timeout; codex_discuss_and_review defaults to timeout_sec=150 (prefer reasoning_effort=medium or narrowed scope_paths for large diffs).
 4. Quota / rate-limit circuit-breaker & recovery:
    - Bridge never silently retries. Check status / error_kind / retryable.
    - rate_limited (retryable=true): at most 1 explicit downgrade retry (lower reasoning_effort or lighter model), then stop.
@@ -73,7 +76,7 @@ def create_mcp_server(service: CodexBridgeService) -> FastMCP:
         review_kind: ReviewKind = "defensive_review",
         model: str | None = None,
         reasoning_effort: ReasoningEffort | None = None,
-        timeout_sec: int = 300,
+        timeout_sec: int = 150,
         ctx: Context | None = None,
     ) -> dict[str, Any]:
         """Run a strictly read-only design debate or defensive code review via Codex CLI.
@@ -185,44 +188,116 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def detect_caller() -> str:
-    """Map the immediate MCP launcher to its registered surface, never tool input."""
-    import psutil
+_PYTHON_SHIM_NAMES = frozenset(("python.exe", "pythonw.exe", "py.exe", "python", "python3"))
 
-    parent = psutil.Process().parent()
-    if parent is None:
-        raise RuntimeError("Cannot identify MCP launcher")
-    exe = Path(parent.exe()).resolve()
-    programs = Path(os.environ["LOCALAPPDATA"]) / "Programs"
-    if exe in (
-        programs / "antigravity/resources/bin/language_server.exe",
-        programs / "antigravity/Antigravity.exe",
-    ):
-        return "antigravity-app"
-    if exe.is_relative_to(programs / "Antigravity IDE"):
-        return "antigravity-ide"
-    if (
-        exe.name.lower() == "agy.exe"
-        and shutil.which("agy")
-        and exe == Path(shutil.which("agy")).resolve()
-    ):
+
+def _norm_path(path: Path) -> str:
+    return os.path.normcase(str(path.resolve()))
+
+
+def _is_within_dir(exe: Path, directory: Path) -> bool:
+    exe_norm = _norm_path(exe)
+    dir_norm = _norm_path(directory).rstrip("\\/")
+    return exe_norm == dir_norm or exe_norm.startswith(dir_norm + os.sep)
+
+
+def _trusted_python_shim_paths() -> set[str]:
+    candidates: list[Path] = []
+    exe_path = Path(sys.executable)
+    candidates.append(exe_path)
+    for prefix in (getattr(sys, "prefix", ""), getattr(sys, "base_prefix", "")):
+        if prefix:
+            candidates.append(Path(prefix) / exe_path.name)
+            candidates.append(Path(prefix) / "Scripts" / exe_path.name)
+    return {_norm_path(p) for p in candidates}
+
+
+def _is_trusted_python_shim(exe: Path) -> bool:
+    return exe.name.lower() in _PYTHON_SHIM_NAMES and _norm_path(exe) in _trusted_python_shim_paths()
+
+
+def _match_antigravity_launcher(exe: Path) -> str | None:
+    exe_norm = _norm_path(exe)
+    raw_local_app_data = os.environ.get("LOCALAPPDATA", "").strip()
+    if raw_local_app_data and Path(raw_local_app_data).is_absolute():
+        programs = Path(raw_local_app_data) / "Programs"
+        app_candidates = {
+            _norm_path(programs / "antigravity/resources/bin/language_server.exe"),
+            _norm_path(programs / "antigravity/Antigravity.exe"),
+        }
+        if exe_norm in app_candidates:
+            return "antigravity-app"
+        if _is_within_dir(exe, programs / "Antigravity IDE"):
+            return "antigravity-ide"
+    agy_bin = shutil.which("agy")
+    if exe.name.lower() == "agy.exe" and agy_bin and exe_norm == _norm_path(Path(agy_bin)):
         return "antigravity-cli"
     if (
-        exe.is_relative_to(Path.home() / ".vscode/extensions")
+        _is_within_dir(exe, Path.home() / ".vscode/extensions")
+        and len(exe.parts) >= 3
         and "antigravity" in exe.parts[-3].lower()
     ):
         return "antigravity-vscode"
-    raise RuntimeError("Unrecognized Antigravity launcher. Use a dedicated client configuration.")
+    return None
+
+
+def detect_caller() -> str:
+    """Map the immediate MCP launcher (allowing bounded trusted Python shim hops) to its registered surface."""
+    import psutil
+
+    proc = psutil.Process()
+    parent = proc.parent()
+    if parent is None:
+        raise RuntimeError("Cannot identify MCP launcher")
+
+    visited_exes: list[str] = []
+    # Allow skipping at most 2 intermediate verified Python interpreter/launcher shims only.
+    for hop in range(3):
+        if parent is None:
+            break
+        try:
+            exe = Path(parent.exe()).resolve()
+        except Exception as exc:
+            raise RuntimeError(f"Cannot inspect MCP launcher executable: {exc}") from exc
+        visited_exes.append(str(exe))
+        matched = _match_antigravity_launcher(exe)
+        if matched is not None:
+            return matched
+        if _is_trusted_python_shim(exe) and hop < 2:
+            parent_fn = getattr(parent, "parent", None)
+            parent = parent_fn() if callable(parent_fn) else None
+            continue
+        break
+
+    chain = " -> ".join(visited_exes) or "unknown"
+    raise RuntimeError(
+        f"Unrecognized Antigravity launcher ({chain}). Use a dedicated client configuration."
+    )
+
+
+def _log_startup_error(message: str) -> None:
+    sys.stderr.write(f"[codex-bridge startup error] {message}\n")
+    sys.stderr.flush()
+    try:
+        _, log_dir = _resolve_manifest_runtime_dirs()
+        BoundedLog(log_dir / "codex_stderr.log").append(f"[startup-error] {message}")
+    except Exception:
+        pass
 
 
 def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
     os.environ["PYTHONUTF8"] = "1"
-    service = build_default_service(
-        caller_agent=detect_caller() if args.caller_agent == "auto" else args.caller_agent,
-        codex_bin=args.codex_bin,
-    )
-    server = create_mcp_server(service)
+    try:
+        caller = detect_caller() if args.caller_agent == "auto" else args.caller_agent
+        service = build_default_service(
+            caller_agent=caller,
+            codex_bin=args.codex_bin,
+        )
+        server = create_mcp_server(service)
+    except Exception as exc:
+        _log_startup_error(str(exc))
+        raise SystemExit(1) from exc
     server.run(transport="stdio")
 
 

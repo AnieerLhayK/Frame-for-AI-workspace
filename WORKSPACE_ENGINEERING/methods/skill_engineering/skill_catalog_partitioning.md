@@ -1,5 +1,9 @@
 # Stable Skill Catalog Partitioning
 
+- Evidence level: Validated locally
+- Status: active
+- Updated: 2026-09-27
+
 Use categories when one central registry has become a coordination bottleneck,
 or when a source tree has several durable ownership domains. Do not add a layer
 just because a directory is large: first show that category ownership, review,

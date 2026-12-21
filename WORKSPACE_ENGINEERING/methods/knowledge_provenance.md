@@ -1,5 +1,9 @@
 # Knowledge Provenance
 
+- Evidence level: Observed
+- Status: active
+- Updated: 2026-07-27
+
 Reusable engineering knowledge may come from local work, public documentation,
 research papers, open-source repositories, issue discussions, or other
 practitioners. Origin and confidence must remain visible.

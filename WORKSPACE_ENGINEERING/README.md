@@ -27,59 +27,21 @@ claim that every pattern is universally correct.
 When these layers disagree about current behavior, the knowledge base does not
 override Manifest, policy, source, or current Git state.
 
+## Finding Entries
+
+`PROJECT_CONTEXT/knowledge/index.yaml` and `PROJECT_CONTEXT/knowledge/topics/*.yaml` are the single searchable index for entries under `WORKSPACE_ENGINEERING/` (query with `workspace knowledge list`). This README defines structure, boundaries, and authoring rules; it does not mirror individual topic entries.
+
 ## Book Structure
 
 The directory uses broad lifecycle buckets rather than one directory for
 every kind of experience. Fine-grained types and evidence levels belong in
-the document and knowledge indexes, not in a growing directory tree.
+the document headers and knowledge index, not in a growing directory tree.
 
-### Methods
-
-- `methods/`: reusable methods, patterns, anti-patterns, and guidance.
-- `methods/skill_engineering/`: the Skill-specific methods subdomain.
-
-The current method files cover general posture, architecture, workspace
-organization, governance, migration, portability, anti-patterns, and
-knowledge provenance.
-
-See [`methods/anti_patterns.md`](methods/anti_patterns.md) for the method and
-operating guide for removing concept residue after deletion or simplification.
-
-See [`methods/local_tool_workbench.md`](methods/local_tool_workbench.md) for
-incremental desktop-tool delivery, service-state evidence, diagnostics, portable
-exports and behavioral acceptance of tool updates.
-
-See [`methods/human_facing_output_discipline.md`](methods/human_facing_output_discipline.md)
-for choosing between expression preferences, engineering requirements,
-reader assistance, and optional editorial workflows, with evidence limits.
-
-See [`methods/agent_onboarding_workflow.md`](methods/agent_onboarding_workflow.md)
-for the staged multi-agent onboarding workflow covering positioning, storage
-boundaries, fail-closed registration, guardrails, plugin qualification, and
-promotion across Desktop, IDE, CLI, and office-only agents.
-
-### Proposals
-
-`proposals/` contains bounded plans and evaluations that have not yet become
-stable reusable methods.
-
-- `proposals/public-repo-plan.md`: public repository publication plan.
-
-### Evidence
-
-`evidence/` contains observed or validated experience, including case studies,
-experiments, retrospectives, and reports. New evidence does not require a new
-top-level directory for each subtype.
-
-- `evidence/agent_registration_contract.md`: validated registration case study.
-- `evidence/skill_engineering_setup_report.md`: historical setup snapshot.
-- `evidence/commander_to_muti_ai.md`: Commander-to-workbench case, including
-  diagnostic failures, projection and update acceptance limits.
-
-### Templates
-
-`templates/` contains reusable authoring structures. Runtime packet templates
-belong to the package that owns the runtime, not this knowledge layer.
+- `methods/`: reusable methods, patterns, anti-patterns, harness profiles, and guidance (`methods/skill_engineering/` is the Skill-specific subdomain).
+- `proposals/`: bounded plans and evaluations that have not yet become stable reusable methods.
+- `evidence/`: observed or validated experience, including case studies, experiments, retrospectives, and reports.
+- `templates/`: reusable authoring structures. Runtime packet templates belong to the package that owns the runtime, not this knowledge layer.
+- `PUBLISH.md`: workspace-specific operational runbook for public projection publishing (not reusable methodology).
 
 ## When To Add Knowledge
 
@@ -108,9 +70,17 @@ Use the smallest durable home. Add operational continuity to
 `PROJECT_CONTEXT/tasks/ledger/`, reusable methodology to this directory, and
 enforceable rules to `shared/` only when a policy contract actually changes.
 
-## Evidence Levels
+## Evidence Levels And Header
 
-Each new lesson should make its evidence level clear:
+Each method or evidence document should start directly below its H1 title with a standardized 3-field header:
+
+```markdown
+- Evidence level: Observed | Validated locally | Repeated | External reference | Retired
+- Status: active | historical | superseded | retired
+- Updated: YYYY-MM-DD
+```
+
+Evidence level meanings:
 
 - **Observed**: seen in a real environment but not yet reproduced.
 - **Validated locally**: tested in this workspace or another controlled project.
@@ -133,11 +103,4 @@ its origin.
 
 ## Legacy Path Mapping
 
-The following old paths were consolidated during the 2026-07 migration:
-
-| Old path family | Current path |
-| --- | --- |
-| Root method documents | `methods/` |
-| `skill_engineering/` | `methods/skill_engineering/` |
-| `case_studies/`, `experiments/`, `reports/` | `evidence/` |
-| `plans/` | `proposals/` |
+In the 2026-07 consolidation, root method docs moved to `methods/`, `skill_engineering/` moved to `methods/skill_engineering/`, `case_studies/`/`experiments/`/`reports/` moved to `evidence/`, and `plans/` moved to `proposals/`.

@@ -1,5 +1,9 @@
 # 稳定的 Skill Catalog 分层
 
+- Evidence level: Validated locally
+- Status: active
+- Updated: 2026-09-27
+
 当单一注册表已经成为协作瓶颈，或源码树存在若干长期稳定的所有权域时，
 可以增加分类。不要仅因目录变大就增加层级：先确认类别所有权、审查或可发现性
 带来的收益高于新增引用和工具维护成本。

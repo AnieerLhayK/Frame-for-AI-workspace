@@ -1,5 +1,9 @@
 # Style Alignment Notes
 
+- Evidence level: Observed
+- Status: active
+- Updated: 2026-12-20
+
 Style alignment is a maintenance problem, not just a prompt problem.
 
 ## AI Flavor Sources
@@ -33,43 +37,4 @@ References help, but copying surface phrasing can create brittle imitation. The 
 ## References vs Copying
 
 Use references to learn boundaries and tendencies. Do not treat them as text to reproduce unless the user explicitly asks and rights/permissions allow it.
-
----
-
-## Workspace Coding And Script Style
-
-These rules govern how governance and maintenance scripts should be written in this workspace.
-
-### General
-
-- Prefer Python standard library for workspace governance scripts.
-- Keep PowerShell scripts conservative and explicit.
-- Read `workspace_manifest.yaml` before assuming paths.
-- Keep workspace-internal paths workspace-relative when practical.
-- Keep local absolute deployment paths centralized in the manifest.
-
-### Safety
-
-- Prefer dry-run analysis before filesystem mutation.
-- Do not move workspace directories automatically.
-- Do not rebuild junctions without explicit approval.
-- Do not copy `shared/` into skill folders.
-- Do not perform full-drive searches.
-- Do not use unbounded parent traversal.
-- Do not silently fall back to guessed or historical paths.
-- Do not fabricate replacement paths.
-
-### Validation Behavior
-
-- Critical missing resources should produce non-zero exit codes.
-- Optional missing resources should produce warnings and degraded mode.
-- Validators should catch core drift without enforcing identical prose in every document.
-- Reports must include snapshot headers when they are important workspace reports.
-
-### Editing Behavior
-
-- Keep skill core behavior unchanged unless explicitly asked.
-- Prefer narrow documentation updates for governance work.
-- Use `apply_patch` for manual edits.
-- Run `git diff` before reporting completion.
 

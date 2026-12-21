@@ -1,5 +1,9 @@
 # Anti-Patterns
 
+- Evidence level: Observed
+- Status: active
+- Updated: 2026-12-20
+
 These are high-risk patterns observed or anticipated from the current workspace work.
 
 ## Projection Surface As Source Center
@@ -128,7 +132,7 @@ These are high-risk patterns observed or anticipated from the current workspace 
 
 ### Claude Auto Memory As Project State
 
-- Anti-pattern: relying on Claude's conversational memory (`.claude/projects/`) for durable project facts instead of tracked workspace sources.
+- Anti-pattern: relying on Claude's conversational memory (user-profile Claude host path `.claude/projects/`, not a repo-relative path) for durable project facts instead of tracked workspace sources.
 - Why dangerous: memory data is local, session-scoped, and invisible to other tools.
 - Observed consequence: handoff between maintenance agents required explicit
   project context files and handoff packets to maintain continuity.

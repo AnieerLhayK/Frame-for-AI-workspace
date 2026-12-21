@@ -23,3 +23,9 @@ topics:
     - path: WORKSPACE_ENGINEERING/methods/anti_patterns.md
       layer: workspace_engineering
       purpose: Known failure modes and safer alternatives.
+    - path: WORKSPACE_ENGINEERING/methods/skill_engineering/skill_catalog_partitioning.md
+      layer: workspace_engineering
+      purpose: Method for partitioning skill catalogs into stable ownership domains.
+    - path: WORKSPACE_ENGINEERING/methods/skill_engineering/style_alignment.md
+      layer: workspace_engineering
+      purpose: Style alignment and AI-flavor maintenance notes.

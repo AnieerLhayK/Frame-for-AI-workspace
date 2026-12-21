@@ -43,9 +43,10 @@ Start a fresh `session_id` only when there is a specific reason: switching to an
   3. Exact relative file paths, line ranges, or diff references (avoid pasting large workspace files verbatim; Codex reads files directly).
   4. Concrete acceptance criteria and verification commands (for `codex_implement`).
 - **`reasoning_effort` & timeout guidance**:
-  - `low` / `medium`: routine follow-ups, small scoped reviews, straightforward bounded edits (`timeout_sec`: 300).
-  - `high`: architecture debate, defensive security/concurrency review, multi-file logic (`timeout_sec`: 300–600).
-  - `xhigh`: subtle race conditions, governance guardrails, or hard root-cause analysis.
+  - Antigravity MCP clients enforce a ~180s hard timeout per tool call; `codex_discuss_and_review` defaults to `timeout_sec: 150` to leave headroom and avoid abrupt client disconnects.
+  - `low` / `medium`: routine follow-ups, small scoped reviews, straightforward bounded edits, or large-diff reviews that must finish within the 180s MCP window (`timeout_sec`: 150).
+  - `high`: focused architecture debate, defensive security/concurrency review on narrowed `scope_paths`, or multi-file `codex_implement` (`timeout_sec`: 150 for MCP review; up to 600 for direct/long-running `codex_implement`).
+  - `xhigh`: subtle race conditions, governance guardrails, or hard root-cause analysis on tightly scoped files.
 
 ## 4. Two-Sided Quota / Rate-Limit Handling & Recovery SOP
 

@@ -1,6 +1,8 @@
 # Agent Onboarding Workflow
 
 - Evidence level: Repeated (validated locally across DeepSeek Harness Desktop/CLI, Doubao Desktop, and Google Antigravity App/IDE/VS Code/CLI)
+- Status: active
+- Updated: 2026-12-14
 - Scope: End-to-end engineering process for introducing, bounding, qualifying, promoting, and governing AI agents in a manifest-driven workspace
 - Relationship to policy: Reusable methodology only. Concrete registrations, roles, capabilities, and enforceable boundaries live in `shared/governance/agent_registry.yaml`, `shared/governance/agent_governance.yaml`, and `shared/governance/agent_governance_policy.md`.
 

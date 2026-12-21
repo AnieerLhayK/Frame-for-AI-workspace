@@ -1,5 +1,9 @@
 # Completion Notifications
 
+- Evidence level: Validated locally
+- Status: active
+- Updated: 2026-10-04
+
 Claude Code `Stop` hooks are per-turn completion hooks, not process-exit hooks.
 Use `SessionEnd` for terminal/session teardown and `Stop` for "the main agent
 finished responding" workflows such as long-task completion notifications.

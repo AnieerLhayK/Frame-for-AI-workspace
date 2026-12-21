@@ -28,3 +28,9 @@ topics:
     - path: USAGE_GUIDES/QUICK_START/workspace_cli.md
       layer: usage_guides
       purpose: Concise task, authority check, request, lease, and workflow commands.
+    - path: WORKSPACE_ENGINEERING/methods/harness_profiles/dsh.md
+      layer: workspace_engineering
+      purpose: Private DeepSeek Harness working rules, registered identities, and task discipline.
+    - path: WORKSPACE_ENGINEERING/evidence/deepseek_desktop_authority_boundary.md
+      layer: workspace_engineering
+      purpose: Historical observed DeepSeek Desktop authority boundary evidence (superseded by dsh.md).

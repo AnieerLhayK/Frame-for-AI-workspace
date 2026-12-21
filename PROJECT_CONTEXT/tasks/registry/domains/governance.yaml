@@ -456,7 +456,7 @@ tasks:
     - scripts/workspace/workflow_check.py
     - scripts/workspace/workspace_cli.py
     - scripts/workspace/workspace_health.py
-    - scripts/workspace/workspace_health.py
+    - scripts/workspace/cli/health_output.py
     - scripts/workspace/workspace_cli.py
     - scripts/workspace/task_records.py
     - scripts/workspace/task_records.py

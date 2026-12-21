@@ -1,7 +1,9 @@
 # Personal Corpus Preparation For Character Skills
 
-Evidence level: Observed local experience.
-Origin type: local_experience.
+- Evidence level: Observed
+- Status: active
+- Updated: 2026-07-27
+- Origin type: local_experience (observed local experience)
 
 Personal character skills often start from uneven private corpora: formal
 writing, chat exports, hand-curated excerpts, personal profiles, and converted

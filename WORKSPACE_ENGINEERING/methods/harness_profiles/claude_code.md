@@ -1,6 +1,9 @@
 # Claude Code Harness Profile
 
-Status: reference profile; it does not change DSH's default selection.
+- Evidence level: External reference
+- Status: active
+- Updated: 2026-11-10
+- Note: Reference profile; it does not change DSH's default selection.
 
 ## Workspace sources
 

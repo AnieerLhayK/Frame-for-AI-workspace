@@ -170,7 +170,7 @@ class CodexBridgeService:
         review_kind: ReviewKind = "defensive_review",
         model: str | None = None,
         reasoning_effort: ReasoningEffort | None = None,
-        timeout_sec: int = 300,
+        timeout_sec: int = 150,
         progress_cb: ProgressCallback | None = None,
     ) -> dict[str, Any]:
         invocation_id = uuid4().hex[:12]

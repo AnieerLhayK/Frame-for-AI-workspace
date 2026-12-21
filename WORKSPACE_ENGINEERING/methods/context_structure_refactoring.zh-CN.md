@@ -1,5 +1,9 @@
 # 上下文目录结构重构
 
+- Evidence level: Validated locally
+- Status: active
+- Updated: 2026-07-27
+
 当 workspace 的记忆目录或工具目录积累了散落的登记表、报告、适配器和历史
 记录时，使用以下方法。
 

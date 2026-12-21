@@ -18,3 +18,12 @@ topics:
     - path: USAGE_GUIDES/QUICK_START/hermes.md
       layer: usage_guides
       purpose: Current Hermes skill discovery, deployment, and invocation guidance.
+    - path: WORKSPACE_ENGINEERING/evidence/hermes_windows_runtime_boundary.md
+      layer: workspace_engineering
+      purpose: Observed Hermes Windows runtime files and resolver boundary evidence.
+    - path: WORKSPACE_ENGINEERING/methods/harness_profiles/claude_code.md
+      layer: workspace_engineering
+      purpose: Reference Claude Code harness profile and workspace source pointers.
+    - path: WORKSPACE_ENGINEERING/methods/harness_profiles/codex.md
+      layer: workspace_engineering
+      purpose: Reference Codex harness profile and workspace source pointers.

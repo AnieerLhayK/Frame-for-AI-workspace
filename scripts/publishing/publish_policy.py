@@ -212,7 +212,6 @@ EXCLUDED_PATHS = {
     ".claude/skills",
     "reports/legacy_git_metadata",
     "packages/character-system/distribution",
-    "WORKSPACE_ENGINEERING/plans/public-repo-plan.md",
     # Individual files
     # Personal prose snapshot: archived locally, never an active Frame policy.
     "shared/policies/prose.md",

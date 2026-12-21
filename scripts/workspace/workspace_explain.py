@@ -77,7 +77,7 @@ MECHANISMS: dict[str, dict[str, Any]] = {
         "sources": [
             "packages/character-system/shared/runtime_loop_policy.md",
             "packages/character-system/reports/runtime-loop/",
-            "WORKSPACE_ENGINEERING/skill_engineering/runtime_loop_patterns.md",
+            "WORKSPACE_ENGINEERING/methods/skill_engineering/runtime_loop_patterns.md",
         ],
         "checks": [
             "workspace task resolve runtime_drift_fix "

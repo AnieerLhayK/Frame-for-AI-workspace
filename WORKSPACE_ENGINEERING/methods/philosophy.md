@@ -1,5 +1,9 @@
 # Engineering Philosophy
 
+- Evidence level: Observed
+- Status: active
+- Updated: 2026-07-27
+
 These principles are experience-based. They guide future skill engineering, but they can be revised when better evidence appears.
 
 ## Generator Is Not Maintainer

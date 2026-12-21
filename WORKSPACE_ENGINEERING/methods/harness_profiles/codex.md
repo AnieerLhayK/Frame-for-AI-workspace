@@ -1,6 +1,9 @@
 # Codex Harness Profile
 
-Status: reference profile; DSH loading and enforcement are not yet verified.
+- Evidence level: External reference
+- Status: active
+- Updated: 2026-11-10
+- Note: Reference profile; DSH loading and enforcement are not yet verified.
 
 ## Workspace sources
 

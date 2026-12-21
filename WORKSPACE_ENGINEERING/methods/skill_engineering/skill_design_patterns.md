@@ -1,5 +1,9 @@
 # Skill Design Patterns
 
+- Evidence level: Validated locally
+- Status: active
+- Updated: 2026-12-05
+
 Skills should have narrow contracts. The more a skill mutates state, the more it needs protocol references, validation, and handoff discipline.
 
 ## Generator Skill

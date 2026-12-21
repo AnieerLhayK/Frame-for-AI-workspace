@@ -1,5 +1,9 @@
 # Evolution Patterns
 
+- Evidence level: Validated locally
+- Status: active
+- Updated: 2026-07-27
+
 Skill evolution works best when it is incremental, recorded, and separated from generation.
 
 ## Runtime Drift Repair

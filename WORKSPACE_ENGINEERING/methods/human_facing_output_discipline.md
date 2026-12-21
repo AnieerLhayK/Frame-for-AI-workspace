@@ -1,5 +1,9 @@
 # Human-Facing Output Discipline
 
+- Evidence level: Observed
+- Status: active
+- Updated: 2026-12-20
+
 Choose output guidance according to the reader's task, recurring difficulties,
 and existing mechanisms. Each additional instruction should address an observed
 gap. This method is optional engineering guidance, not an always-loaded policy.
@@ -37,7 +41,7 @@ examples, configuration, and dependencies remains part of completing the
 change. Pruning prose must preserve those requirements.
 
 For agent-consumed instructions, use the existing
-[`writing-for-agents`](../../skills/external/internal/content/writing-for-agents/SKILL.md)
+[`writing-for-agents`](../../skills/external/content/writing-for-agents/SKILL.md)
 reference for executable steps, authority boundaries, context pointers, and
 completion criteria. A future editorial skill would focus on human readability
 and explanation quality. Define that distinction before creating it.

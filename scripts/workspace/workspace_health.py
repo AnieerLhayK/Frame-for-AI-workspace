@@ -6,7 +6,7 @@ import os
 import subprocess
 import sys
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from importlib.metadata import distributions
 from pathlib import Path
 from typing import Any, Callable, Sequence
@@ -542,6 +542,137 @@ def check_python_base(prefix: Path | None = None, runner=run_process) -> CheckRe
         return CheckResult(check, "ERROR", f"Cannot verify Anaconda base: {exc}")
 
 
+def check_codex_bridge(
+    *,
+    state_dir: Path | None = None,
+    log_dir: Path | None = None,
+    codex_bin: str | None = None,
+    lookback_days: int = 7,
+    now: datetime | None = None,
+) -> CheckResult:
+    """Read-only health check for the local Antigravity-Codex stdio MCP bridge."""
+    import shutil
+    from scripts.mcp.codex_bridge.backend_exec import resolve_codex_binary
+    from scripts.mcp.codex_bridge.server import _resolve_manifest_runtime_dirs
+    from scripts.mcp.codex_bridge.session_store import is_session_entry_expired, parse_iso_utc
+
+    check = "codex-bridge"
+    now_dt = now or datetime.now(timezone.utc)
+    issues: list[str] = []
+
+    try:
+        resolved_bin = resolve_codex_binary(codex_bin)
+        if not (Path(resolved_bin).is_file() or shutil.which(resolved_bin)):
+            issues.append(f"Codex CLI binary does not exist: {resolved_bin}")
+            resolved_bin = None
+    except FileNotFoundError as exc:
+        resolved_bin = None
+        issues.append(str(exc))
+
+    try:
+        default_state, default_log = _resolve_manifest_runtime_dirs()
+    except (OSError, KeyError, ValueError) as exc:
+        return CheckResult(check, "ERROR", f"Cannot resolve codex-bridge runtime dirs: {exc}")
+
+    target_state = state_dir if state_dir is not None else default_state
+    target_log = log_dir if log_dir is not None else default_log
+    sessions_file = target_state / "sessions.json"
+    audit_file = target_log / "invocations.ndjson"
+
+    session_stats = {
+        "path": str(sessions_file),
+        "exists": sessions_file.is_file(),
+        "total": 0,
+        "read_only": 0,
+        "workspace_write": 0,
+        "expired": 0,
+    }
+    if sessions_file.is_file():
+        try:
+            raw_sessions = json.loads(sessions_file.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            issues.append(f"Corrupted sessions.json: {exc}")
+        else:
+            if not isinstance(raw_sessions, dict):
+                issues.append("sessions.json root must be a JSON object")
+            else:
+                session_stats["total"] = len(raw_sessions)
+                for entry in raw_sessions.values():
+                    if isinstance(entry, dict):
+                        mode = entry.get("mode")
+                        if mode == "read-only":
+                            session_stats["read_only"] += 1
+                        elif mode == "workspace-write":
+                            session_stats["workspace_write"] += 1
+                        if is_session_entry_expired(entry, now=now_dt):
+                            session_stats["expired"] += 1
+
+    cutoff = now_dt - timedelta(days=max(1, lookback_days))
+    audit_stats = {
+        "path": str(audit_file),
+        "exists": audit_file.is_file(),
+        "lookback_days": lookback_days,
+        "total": 0,
+        "ok": 0,
+        "quota_exhausted": 0,
+        "rate_limited": 0,
+        "scope_violation": 0,
+        "failed": 0,
+        "malformed_lines": 0,
+    }
+    if audit_file.is_file():
+        try:
+            for line in audit_file.read_text(encoding="utf-8", errors="replace").splitlines():
+                stripped = line.strip()
+                if not stripped:
+                    continue
+                try:
+                    entry = json.loads(stripped)
+                except json.JSONDecodeError:
+                    audit_stats["malformed_lines"] += 1
+                    continue
+                if not isinstance(entry, dict):
+                    audit_stats["malformed_lines"] += 1
+                    continue
+                ts = parse_iso_utc(entry.get("timestamp"))
+                if ts is None:
+                    audit_stats["malformed_lines"] += 1
+                    continue
+                if not (cutoff <= ts <= now_dt):
+                    continue
+                audit_stats["total"] += 1
+                if entry.get("ok"):
+                    audit_stats["ok"] += 1
+                else:
+                    audit_stats["failed"] += 1
+                status = entry.get("status")
+                error_kind = entry.get("error_kind")
+                if status == "quota_exhausted" or error_kind == "quota_exhausted":
+                    audit_stats["quota_exhausted"] += 1
+                if status == "rate_limited" or error_kind == "rate_limited":
+                    audit_stats["rate_limited"] += 1
+                if status == "scope_violation":
+                    audit_stats["scope_violation"] += 1
+        except OSError as exc:
+            issues.append(f"Cannot read invocations.ndjson: {exc}")
+
+    details = {
+        "codex_bin": resolved_bin,
+        "sessions": session_stats,
+        "recent_audit": audit_stats,
+        "issues": issues,
+    }
+    if issues:
+        return CheckResult(check, "FAIL", "; ".join(issues), details)
+    summary = (
+        f"Codex CLI ready; {session_stats['total']} session(s)"
+        f" ({session_stats['expired']} expired); last {lookback_days}d: "
+        f"{audit_stats['total']} call(s), {audit_stats['quota_exhausted']} quota_exhausted, "
+        f"{audit_stats['scope_violation']} scope_violation."
+    )
+    return CheckResult(check, "PASS", summary, details)
+
+
 def run_health(
     *,
     with_tests: bool = False,
@@ -550,6 +681,7 @@ def run_health(
     hermes_guard_checker: Callable[[], CheckResult] = check_hermes_guard,
     platform_guard_checker: Callable[[], CheckResult] = check_platform_agent_guards,
     python_base_checker: Callable[[], CheckResult] = check_python_base,
+    codex_bridge_checker: Callable[[], CheckResult] = check_codex_bridge,
 ) -> dict[str, Any]:
     checks = [
         check_bootstrap(runner),
@@ -561,6 +693,7 @@ def run_health(
         platform_guard_checker(),
         check_deepseek_desktop_contract(),
         python_base_checker(),
+        codex_bridge_checker(),
     ]
     if with_tests:
         checks.append(check_tests(runner))

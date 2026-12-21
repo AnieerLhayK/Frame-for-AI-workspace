@@ -6,15 +6,84 @@ import json
 import os
 import tempfile
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from scripts.mcp.codex_bridge.backend import SandboxMode
 from scripts.workspace.runtime_logging import file_lock
 
+DEFAULT_READONLY_TTL_DAYS = 14
+DEFAULT_WRITE_TTL_DAYS = 30
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
 
 def _utc_now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return _utc_now().isoformat()
+
+
+def parse_iso_utc(raw: object) -> datetime | None:
+    """Parse an ISO-8601 timestamp safely into UTC, returning None on invalid or overflowing values."""
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    try:
+        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            return dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    except (ValueError, OverflowError):
+        return None
+
+
+def is_session_entry_expired(
+    entry: object,
+    *,
+    now: datetime,
+    readonly_ttl_days: int | None = DEFAULT_READONLY_TTL_DAYS,
+    write_ttl_days: int | None = DEFAULT_WRITE_TTL_DAYS,
+) -> bool:
+    """Return True when a session dict has exceeded its mode TTL; fail-safe False on malformed timestamps."""
+    if not isinstance(entry, dict):
+        return False
+    mode = entry.get("mode")
+    ttl_days = readonly_ttl_days if mode == "read-only" else (
+        write_ttl_days if mode == "workspace-write" else None
+    )
+    if ttl_days is None or ttl_days <= 0:
+        return False
+    if "updated_at" in entry:
+        ts = parse_iso_utc(entry["updated_at"])
+    else:
+        ts = parse_iso_utc(entry.get("created_at"))
+    if ts is None:
+        return False
+    return (now - ts) > timedelta(days=ttl_days)
+
+
+def _prune_expired_dict(
+    data: dict[str, dict],
+    *,
+    now: datetime,
+    readonly_ttl_days: int | None,
+    write_ttl_days: int | None,
+    keep_session_id: str | None = None,
+) -> int:
+    expired_keys = [
+        sid
+        for sid, entry in data.items()
+        if sid != keep_session_id
+        and is_session_entry_expired(
+            entry,
+            now=now,
+            readonly_ttl_days=readonly_ttl_days,
+            write_ttl_days=write_ttl_days,
+        )
+    ]
+    for sid in expired_keys:
+        del data[sid]
+    return len(expired_keys)
 
 
 def _normalize_worktree(path: Path | str) -> str:
@@ -39,8 +108,16 @@ class SessionStoreError(ValueError):
 class SessionStore:
     """File-backed session index stored under manifest runtime_roots.mcp/state/codex-bridge."""
 
-    def __init__(self, state_file: Path) -> None:
+    def __init__(
+        self,
+        state_file: Path,
+        *,
+        readonly_ttl_days: int | None = DEFAULT_READONLY_TTL_DAYS,
+        write_ttl_days: int | None = DEFAULT_WRITE_TTL_DAYS,
+    ) -> None:
         self._state_file = state_file
+        self._readonly_ttl_days = readonly_ttl_days
+        self._write_ttl_days = write_ttl_days
 
     @property
     def state_file(self) -> Path:
@@ -168,6 +245,22 @@ class SessionStore:
                 record_id=record_id,
             )
 
+    def prune_expired(self, *, now: datetime | None = None) -> int:
+        """Remove expired sessions atomically under a cross-process lock."""
+        with file_lock(self.lock_file):
+            data = self._load()
+            if not data:
+                return 0
+            removed = _prune_expired_dict(
+                data,
+                now=now or _utc_now(),
+                readonly_ttl_days=self._readonly_ttl_days,
+                write_ttl_days=self._write_ttl_days,
+            )
+            if removed:
+                self._save(data)
+            return removed
+
     def record_turn(
         self,
         session_id: str,
@@ -180,7 +273,8 @@ class SessionStore:
         """Insert or update a session record atomically under a cross-process lock."""
         with file_lock(self.lock_file):
             data = self._load()
-            now = _utc_now_iso()
+            now_dt = _utc_now()
+            now = now_dt.isoformat()
             existing_raw = data.get(session_id)
             if existing_raw is not None:
                 existing_rec = self._entry_to_record(existing_raw)
@@ -192,6 +286,13 @@ class SessionStore:
                     caller_agent=caller_agent,
                     record_id=record_id,
                 )
+            _prune_expired_dict(
+                data,
+                now=now_dt,
+                readonly_ttl_days=self._readonly_ttl_days,
+                write_ttl_days=self._write_ttl_days,
+                keep_session_id=session_id,
+            )
             created_at = (
                 str(existing_raw["created_at"])
                 if isinstance(existing_raw, dict) and "created_at" in existing_raw

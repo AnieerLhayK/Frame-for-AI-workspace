@@ -32,6 +32,7 @@ HEALTH_GROUPS = (
             ("hermes-guard", "Hermes hooks/MCP guard"),
             ("platform-agent-guards", "Agent roles and platform guards"),
             ("deepseek-harness-desktop", "DeepSeek Desktop declaration (not a runtime guard)"),
+            ("codex-bridge", "Codex CLI MCP bridge"),
         ),
     ),
     (

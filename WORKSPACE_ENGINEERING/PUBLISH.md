@@ -1,5 +1,9 @@
 # 公开仓库发布与维护
 
+- Status: active
+- Scope: workspace-specific operational runbook (not reusable methodology)
+- Updated: 2026-12-20
+
 本页面向维护公开投影的 agent 和开发者。公开仓库是 Workspace 源文件的派生结果；
 发布器与目标的唯一登记来源是 [agent_governance.yaml](../shared/governance/agent_governance.yaml)。
 交付条件、授权与失败处理由 [Git 集成政策](../shared/governance/git_integration_policy.md) 规定。

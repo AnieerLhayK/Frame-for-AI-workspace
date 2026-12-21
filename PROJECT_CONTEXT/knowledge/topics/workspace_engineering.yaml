@@ -28,3 +28,9 @@ topics:
     - path: WORKSPACE_ENGINEERING/methods/anti_patterns.md
       layer: workspace_engineering
       purpose: Reusable anti-patterns, including concept residue after deletion or simplification and its operating guide.
+    - path: WORKSPACE_ENGINEERING/methods/philosophy.md
+      layer: workspace_engineering
+      purpose: Experience-based engineering principles guiding skill and workspace maintenance.
+    - path: WORKSPACE_ENGINEERING/templates/case_study.template.md
+      layer: workspace_engineering
+      purpose: Reusable template for documenting evidence-backed case studies.

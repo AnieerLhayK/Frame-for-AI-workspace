@@ -1,5 +1,9 @@
 # DeepSeek Harness private working rules
 
+- Evidence level: Validated locally
+- Status: active
+- Updated: 2026-12-20
+
 Use the Codex working profile at `WORKSPACE_ENGINEERING/methods/harness_profiles/codex.md`, relative to the manifest-declared Workspace source root, as the default methodology. Workspace `AGENTS.md`, agent registration, task records, and current policies take precedence over that profile and over skill discovery.
 
 For a Workspace task, use the `deepseek-harness-cli` identity from `scripts/platform/dsh-workspace-cli.cmd` for terminal work. The Desktop identity is `deepseek-harness`; both are separate `structural_maintainer` registrations. Inspect Git status, resolve the exact task route, and load its required context before writing. Create the session's TASK with `workspace records start --task-type <task-id> --operation workspace_write --owner-agent <agent> --owner-session <session-id>`, record validation with the routed checks, and close it with `workspace records finalize`. The former host `workspace-kit` guard was retired on 2026-11-13; TASK discipline is now a written rule reviewed by `changes verify` and `workflow check` at commit and push, not by a runtime tool filter. Record validation and a truthful outcome.
@@ -14,7 +18,7 @@ Keep the shared worktree on `dev`; do not switch branches or rewrite history. Gi
 
 The headless CLI is the normal terminal entry. From a Workspace shell, run `scripts/platform/dsh-workspace-cli.cmd <task>`; it starts from the Workspace root and gives DSH only the Workspace sandbox plus `.git`. Do not load a second, limited SDK adapter for routine work.
 
-Desktop and headless skill discovery use DSH's default project and user roots and any configured bundled root alongside the dedicated DSH skill directories. This makes a project's `.agents/skills` and `.dsh/skills` discoverable without copying their sources; discovery does not grant authority. DSH chooses the nearest ancestor containing `.git`, or the current working directory when there is none. Select the course root as the DSH project or CLI working directory to discover its local skills. The Workspace CLI wrapper always selects the Workspace root; use the regular DSH entry from the course root for course-local work. Fully restart Desktop and start a new session after changing its profile.
+Desktop and headless skill discovery use DSH's default project and user roots and any configured bundled root alongside the dedicated DSH skill directories. This makes a project's `.agents/skills` (an optional host path not present in this checkout) and `.dsh/skills` discoverable without copying their sources; discovery does not grant authority. DSH chooses the nearest ancestor containing `.git`, or the current working directory when there is none. Select the course root as the DSH project or CLI working directory to discover its local skills. The Workspace CLI wrapper always selects the Workspace root; use the regular DSH entry from the course root for course-local work. Fully restart Desktop and start a new session after changing its profile.
 
 Run relevant checks before claiming completion. Attribute source and version when using third-party plugins. Before enabling automatic updates or additional plugins, confirm their reviewed permission, storage, network and memory behavior.
 

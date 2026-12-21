@@ -1,5 +1,9 @@
 # Workspace Patterns
 
+- Evidence level: Observed
+- Status: active
+- Updated: 2026-12-20
+
 This file records reusable workspace structure lessons from the current skill ecosystem.
 
 ## `packages/`
@@ -127,7 +131,7 @@ After the initial build-out, PROJECT_CONTEXT accumulated both active (task_ledge
 
 - **DELETE** what is superseded (bugs → runtime loop diagnosis; experiment_log → task_ledger covers it).
 - **MERGE** what has a better home (architecture → root `ARCHITECTURE.md`;
-  coding style → `WORKSPACE_ENGINEERING/methods/skill_engineering/style_alignment.md`;
+  coding style → repository conventions / `AGENTS.md`;
   protocols → `shared/INDEX.md`).
 - **KEEP** what is actively used (task ledger, task registry domain index, current status, todo, session handoff).
 

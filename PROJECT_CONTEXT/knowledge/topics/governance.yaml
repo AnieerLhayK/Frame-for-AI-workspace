@@ -36,3 +36,6 @@ topics:
     - path: WORKSPACE_ENGINEERING/evidence/commander_to_muti_ai.md
       layer: workspace_engineering
       purpose: Commander-to-workbench case with completed evidence and unresolved update limits.
+    - path: WORKSPACE_ENGINEERING/PUBLISH.md
+      layer: workspace_engineering
+      purpose: Workspace-specific operational runbook for publishing and maintaining public projections.

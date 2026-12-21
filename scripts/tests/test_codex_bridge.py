@@ -1344,3 +1344,182 @@ def test_preflight_runs_after_session_lock_and_local_lock_respects_timeout(tmp_p
     assert impl_res["ok"] is False
     assert impl_res["status"] == "authorization_denied"
     assert "TASK ended" in impl_res["error"]
+
+
+def test_launcher_identity_handles_case_and_python_shim(monkeypatch, tmp_path: Path) -> None:
+    import psutil
+    from types import SimpleNamespace
+    from scripts.mcp.codex_bridge.server import detect_caller
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+
+    # Model the registered interpreter, not a runner's versioned Python symlink.
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "runtime/python.exe"))
+    launcher = tmp_path / "Programs/Antigravity/resources/bin/LANGUAGE_SERVER.EXE"
+    ls_parent = SimpleNamespace(
+        exe=lambda: str(launcher),
+        parent=lambda: None,
+    )
+    monkeypatch.setattr(psutil, "Process", lambda: SimpleNamespace(parent=lambda: ls_parent))
+    if sys.platform != "win32":
+        with pytest.raises(RuntimeError, match="Unrecognized Antigravity launcher"):
+            detect_caller()
+        launcher = tmp_path / "Programs/antigravity/resources/bin/language_server.exe"
+    assert detect_caller() == "antigravity-app"
+
+    # Trusted runtime Python shim wrapping Antigravity (1 and 2 hops allowed, 3rd hop denied).
+    hop1 = SimpleNamespace(exe=lambda: sys.executable, parent=lambda: ls_parent)
+    monkeypatch.setattr(psutil, "Process", lambda: SimpleNamespace(parent=lambda: hop1))
+    assert detect_caller() == "antigravity-app"
+
+    hop2 = SimpleNamespace(exe=lambda: sys.executable, parent=lambda: hop1)
+    monkeypatch.setattr(psutil, "Process", lambda: SimpleNamespace(parent=lambda: hop2))
+    assert detect_caller() == "antigravity-app"
+
+    hop3 = SimpleNamespace(exe=lambda: sys.executable, parent=lambda: hop2)
+    monkeypatch.setattr(psutil, "Process", lambda: SimpleNamespace(parent=lambda: hop3))
+    with pytest.raises(RuntimeError):
+        detect_caller()
+
+    # Untrusted executable with matching python.exe basename (even if returned by PATH) must be rejected.
+    fake_py_path = str(tmp_path / "untrusted/python.exe")
+    monkeypatch.setattr("scripts.mcp.codex_bridge.server.shutil.which", lambda cmd: fake_py_path if cmd in ("python", "python3", "py") else None)
+    fake_py = SimpleNamespace(
+        exe=lambda: fake_py_path,
+        parent=lambda: ls_parent,
+    )
+    monkeypatch.setattr(psutil, "Process", lambda: SimpleNamespace(parent=lambda: fake_py))
+    with pytest.raises(RuntimeError):
+        detect_caller()
+
+    # Non-Python shell wrapper remains fail-closed.
+    shell_wrap = SimpleNamespace(
+        exe=lambda: str(tmp_path / "System32/powershell.exe"),
+        parent=lambda: ls_parent,
+    )
+    monkeypatch.setattr(psutil, "Process", lambda: SimpleNamespace(parent=lambda: shell_wrap))
+    with pytest.raises(RuntimeError):
+        detect_caller()
+
+    # Missing, empty, or relative LOCALAPPDATA must fail closed.
+    monkeypatch.setattr(psutil, "Process", lambda: SimpleNamespace(parent=lambda: ls_parent))
+    for bad_val in (None, "", "relative/localappdata"):
+        if bad_val is None:
+            monkeypatch.delenv("LOCALAPPDATA", raising=False)
+        else:
+            monkeypatch.setenv("LOCALAPPDATA", bad_val)
+        with pytest.raises(RuntimeError):
+            detect_caller()
+
+
+def test_review_default_timeout_aligned_with_mcp_client_window(tmp_path: Path) -> None:
+    service = CodexBridgeService(
+        caller_agent="antigravity-app",
+        backend=ExecJsonBackend(codex_bin="codex"),
+        session_store=SessionStore(tmp_path / "sessions.json"),
+        guard=GovernanceGuard(
+            root=tmp_path, task_checker=lambda *_: None, agent_checker=_allow_all_checker
+        ),
+        default_worktree=tmp_path,
+    )
+    mcp = create_mcp_server(service)
+    tools = {t.name: t for t in asyncio.run(mcp.list_tools())}
+    review_timeout = tools["codex_discuss_and_review"].inputSchema["properties"]["timeout_sec"]["default"]
+    assert review_timeout == 150
+    assert "180s" in (mcp.instructions or "")
+
+
+def test_session_store_ttl_pruning(tmp_path: Path) -> None:
+    import json
+    from datetime import datetime, timedelta, timezone
+
+    state_file = tmp_path / "sessions.json"
+    now = datetime(2026, 12, 21, 12, 0, 0, tzinfo=timezone.utc)
+    seed = {
+        "ro-old": {
+            "session_id": "ro-old",
+            "mode": "read-only",
+            "worktree": str(tmp_path),
+            "caller_agent": "antigravity-app",
+            "record_id": None,
+            "created_at": (now - timedelta(days=20)).isoformat(),
+            "updated_at": (now - timedelta(days=15)).isoformat(),
+        },
+        "ro-fresh": {
+            "session_id": "ro-fresh",
+            "mode": "read-only",
+            "worktree": str(tmp_path),
+            "caller_agent": "antigravity-app",
+            "record_id": None,
+            "created_at": (now - timedelta(days=2)).isoformat(),
+            "updated_at": (now - timedelta(days=1)).isoformat(),
+        },
+        "rw-old": {
+            "session_id": "rw-old",
+            "mode": "workspace-write",
+            "worktree": str(tmp_path),
+            "caller_agent": "antigravity-app",
+            "record_id": "TASK-20261101-001",
+            "created_at": (now - timedelta(days=40)).isoformat(),
+            "updated_at": (now - timedelta(days=35)).isoformat(),
+        },
+        "rw-bad-ts": {
+            "session_id": "rw-bad-ts",
+            "mode": "workspace-write",
+            "worktree": str(tmp_path),
+            "caller_agent": "antigravity-app",
+            "record_id": "TASK-20261101-002",
+            "created_at": (now - timedelta(days=60)).isoformat(),
+            "updated_at": "not-a-timestamp",
+        },
+        "ro-overflow-ts": {
+            "session_id": "ro-overflow-ts",
+            "mode": "read-only",
+            "worktree": str(tmp_path),
+            "caller_agent": "antigravity-app",
+            "record_id": None,
+            "created_at": "0001-01-01T00:00:00+01:00",
+            "updated_at": "0001-01-01T00:00:00+01:00",
+        },
+        "ro-null-updated": {
+            "session_id": "ro-null-updated",
+            "mode": "read-only",
+            "worktree": str(tmp_path),
+            "caller_agent": "antigravity-app",
+            "record_id": None,
+            "created_at": (now - timedelta(days=60)).isoformat(),
+            "updated_at": None,
+        },
+    }
+    state_file.write_text(json.dumps(seed), encoding="utf-8")
+
+    store = SessionStore(state_file, readonly_ttl_days=14, write_ttl_days=30)
+    removed = store.prune_expired(now=now)
+    assert removed == 2
+    assert store.get("ro-old") is None
+    assert store.get("rw-old") is None
+    assert store.get("ro-fresh") is not None
+    assert store.get("rw-bad-ts") is not None
+    assert store.get("ro-overflow-ts") is not None
+    assert store.get("ro-null-updated") is not None
+
+    # record_turn also auto-prunes expired entries on write.
+    raw = json.loads(state_file.read_text(encoding="utf-8"))
+    raw["ro-stale"] = {
+        "session_id": "ro-stale",
+        "mode": "read-only",
+        "worktree": str(tmp_path),
+        "caller_agent": "antigravity-app",
+        "record_id": None,
+        "created_at": "2020-01-01T00:00:00+00:00",
+        "updated_at": "2020-01-01T00:00:00+00:00",
+    }
+    state_file.write_text(json.dumps(raw), encoding="utf-8")
+    store.record_turn(
+        "ro-new",
+        mode="read-only",
+        worktree=tmp_path,
+        caller_agent="antigravity-app",
+    )
+    assert store.get("ro-stale") is None
+    assert store.get("ro-new") is not None

@@ -1,5 +1,9 @@
 # Context Structure Refactoring
 
+- Evidence level: Validated locally
+- Status: active
+- Updated: 2026-07-27
+
 Use this method when a workspace memory or tooling directory has accumulated
 scattered registries, reports, adapters, and historical records.
 

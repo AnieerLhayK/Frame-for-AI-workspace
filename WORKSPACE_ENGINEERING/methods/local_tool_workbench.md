@@ -1,15 +1,17 @@
 # Local Tool Workbench Patterns
 
-These patterns describe turning personal AI-tool commands into a maintained
-desktop workbench. They come from the Commander → muti-ai case and subsequent
-tool-update work. They are guidance, not additional workspace policy.
-
 - Evidence level: Validated locally for the delivered workbench; Observed for
   unresolved update findings.
+- Status: active
+- Updated: 2026-10-08
 - Applicability: a small Windows GUI coordinating existing CLIs and services.
 - Case and verification limits: `WORKSPACE_ENGINEERING/evidence/commander_to_muti_ai.md`
   in the authoritative workspace. Public architecture projections omit local
   evidence; the verification limits are also stated below.
+
+These patterns describe turning personal AI-tool commands into a maintained
+desktop workbench. They come from the Commander → muti-ai case and subsequent
+tool-update work. They are guidance, not additional workspace policy.
 
 ## Deliver A Vertical Slice Before Broadening The Product
 

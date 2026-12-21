@@ -1,5 +1,9 @@
 # Governance Patterns
 
+- Evidence level: Observed
+- Status: active
+- Updated: 2026-10-26
+
 Governance is useful when it protects flexibility instead of replacing it.
 
 ## Git Baseline

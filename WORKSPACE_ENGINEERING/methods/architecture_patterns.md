@@ -1,5 +1,9 @@
 # Architecture Patterns
 
+- Evidence level: Observed
+- Status: active
+- Updated: 2026-09-27
+
 These patterns are drawn from the current workspace and should be treated as reusable design vocabulary, not universal law.
 
 ## Workspace-Driven Ecosystem

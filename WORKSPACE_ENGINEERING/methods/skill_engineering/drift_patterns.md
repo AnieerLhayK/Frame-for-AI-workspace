@@ -1,5 +1,9 @@
 # Drift Patterns
 
+- Evidence level: Repeated
+- Status: active
+- Updated: 2026-12-20
+
 Drift is any movement away from the intended contract, behavior, structure, or source-of-truth relationship.
 
 ## Taxonomy Drift
@@ -8,7 +12,7 @@ Occurs when categories stop matching real failures. Fix by updating taxonomy onl
 
 ## Protocol Drift
 
-Occurs when skills reference old or missing shared protocols. Fix with protocol validator and `SHARED_PROTOCOLS.md` review.
+Occurs when skills reference old or missing shared protocols. Fix with protocol validator and `shared/` protocol review.
 
 ## Report Drift
 

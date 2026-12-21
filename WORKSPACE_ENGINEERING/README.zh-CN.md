@@ -23,53 +23,21 @@
 
 当这些层对当前行为描述不一致时，知识库不覆盖清单（Manifest）、策略、源代码或当前 Git 状态。
 
+## 查找条目
+
+`PROJECT_CONTEXT/knowledge/index.yaml` 与 `PROJECT_CONTEXT/knowledge/topics/*.yaml` 是 `WORKSPACE_ENGINEERING/` 条目的唯一可检索索引（可通过 `workspace knowledge list` 查询）。本 README 定义目录结构、边界与编写规则，不再逐篇镜像具体文件列表。
+
 ## 手册结构
 
 本目录按经验所处的生命周期采用粗粒度分组，而不是为每一种经验都建立
-一个目录。更细的经验类型和证据等级应记录在文档及知识索引中，不应继续
+一个目录。更细的经验类型和证据等级应记录在文档头及知识索引中，不应继续
 扩张目录树。
 
-### 方法
-
-- `methods/`：可复用的方法、模式、反模式与指导。
-- `methods/skill_engineering/`：技能专用方法子领域。
-
-当前方法文档覆盖通用工程姿态、架构、工作空间组织、治理、迁移、可移植性、
-反模式以及知识溯源。
-
-关于删除或简化后清理概念残留的方法与操作指南，见
-[`methods/anti_patterns.md`](methods/anti_patterns.md)。
-
-关于桌面工具的分阶段交付、服务状态证据、诊断、可移植导出及工具更新的行为验收，见
-[`methods/local_tool_workbench.md`](methods/local_tool_workbench.md)。
-
-关于表达偏好、工程质量要求、阅读辅助与按需编辑流程的分层取舍及证据限制，见
-[`methods/human_facing_output_discipline.md`](methods/human_facing_output_discipline.md)。
-
-关于新 Agent 接入的分阶段工程流程（覆盖定位分类、存储与运行边界、最小权限登记、
-写护栏与技能/插件准入、受控验收晋升及持续治理），见
-[`methods/agent_onboarding_workflow.md`](methods/agent_onboarding_workflow.md)。
-
-### 规划
-
-`proposals/` 存放尚未沉淀为稳定可复用方法的有限规划和评估。
-
-- `proposals/public-repo-plan.md`：公开仓库发布方案。
-
-### 证据
-
-`evidence/` 存放已观察或验证过的经验，包括案例、实验、复盘和报告。新增
-证据不需要为每个子类型建立新的顶层目录。
-
-- `evidence/agent_registration_contract.md`：已验证的 Agent 注册案例。
-- `evidence/skill_engineering_setup_report.md`：历史搭建快照。
-- `evidence/commander_to_muti_ai.md`：从 Commander 到工作台的案例，包括诊断失败、
-  投影以及工具更新的验收边界。
-
-### 模板
-
-`templates/` 存放可复用的编写结构。运行时数据包模板应放在其所属的包中，
-而不是放入本知识层。
+- `methods/`：可复用的方法、模式、反模式、Harness 画像与指导（`methods/skill_engineering/` 为技能专用子域）。
+- `proposals/`：尚未沉淀为稳定可复用方法的有限规划和评估。
+- `evidence/`：已观察或验证过的经验，包括案例、实验、复盘和报告。
+- `templates/`：可复用的编写结构。运行时数据包模板应放在其所属的包中，而不是放入本知识层。
+- `PUBLISH.md`：本工作空间专用的公开投影发布运维手册（不属于可复用方法论）。
 
 ## 何时添加知识
 
@@ -92,15 +60,23 @@
 
 选择最小的持久化存放位置。将操作连续性信息放入 `PROJECT_CONTEXT/tasks/ledger/`，将可复用的方法论放入本目录，仅当策略契约实际发生变化时才将可执行规则放入 `shared/`。
 
-## 证据等级
+## 证据等级与标准文档头
 
-每项新经验教训应明确其证据等级：
+每篇方法或证据文档应在 H1 标题正下方使用统一的三字段文档头：
 
-- **已观察到**：在真实环境中见过但尚未复现。
-- **局部验证**：在本工作空间或其他受控项目中测试过。
-- **重复验证**：在多个任务或环境中得到确认。
-- **外部参考**：改编自被引用的来源，尚未在本环境中完全验证。
-- **已退休**：为历史保留但不再推荐。
+```markdown
+- Evidence level: Observed | Validated locally | Repeated | External reference | Retired
+- Status: active | historical | superseded | retired
+- Updated: YYYY-MM-DD
+```
+
+证据等级含义：
+
+- **已观察到（Observed）**：在真实环境中见过但尚未复现。
+- **局部验证（Validated locally）**：在本工作空间或其他受控项目中测试过。
+- **重复验证（Repeated）**：在多个任务或环境中得到确认。
+- **外部参考（External reference）**：改编自被引用的来源，尚未在本环境中完全验证。
+- **已退休（Retired）**：为历史保留但不再推荐。
 
 ## 共享原则
 
@@ -110,11 +86,4 @@
 
 ## 旧路径映射
 
-以下旧路径族已在 2026-07 迁移中合并：
-
-| 旧路径族 | 当前路径 |
-| --- | --- |
-| 根目录方法文档 | `methods/` |
-| `skill_engineering/` | `methods/skill_engineering/` |
-| `case_studies/`、`experiments/`、`reports/` | `evidence/` |
-| `plans/` | `proposals/` |
+2026-07 目录合并后，原根目录方法文档迁至 `methods/`，`skill_engineering/` 迁至 `methods/skill_engineering/`，`case_studies/`、`experiments/`、`reports/` 迁至 `evidence/`，`plans/` 迁至 `proposals/`。
