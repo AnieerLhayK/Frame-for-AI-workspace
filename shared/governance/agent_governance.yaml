@@ -202,6 +202,7 @@ managed_platform_publishers:
       - git@github.com:AnieerLhayK/ai-workbench.git
   frame_for_ai_workspace:
     publisher_script: scripts/publishing/sync_public_repo.py
+    contract_file: scripts/publishing/readme_templates/frame/projection-contract.json
     staging_path: ${DATA_ROOT}/codex/cache/staging/Frame-for-AI-workspace
     remote_urls:
       - git@github.com:AnieerLhayK/Frame-for-AI-workspace.git
@@ -216,8 +217,8 @@ managed_platform_publishers:
     staging_path: ${DATA_ROOT}/codex/cache/staging/Anieer_skills
     remote_urls:
       - git@github.com:AnieerLhayK/Anieer_skills.git
-    contract_file: skills/internal/governance/far-repo-governor/references/skill-collection.contract.json
-    license_file: skills/internal/governance/far-repo-governor/assets/licenses/MIT.txt
+    contract_file: scripts/publishing/readme_templates/anieer-skills/skill-collection.contract.json
+    license_file: scripts/publishing/readme_templates/anieer-skills/MIT.txt
 
 change_risk_policy:
   elevated_path_patterns:

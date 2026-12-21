@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import argparse
+import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -10,8 +13,6 @@ import uuid
 from pathlib import Path
 
 from scripts.publishing.projection_storage import _is_link as _is_link
-from scripts.publishing.projection_storage import cleanup_staging as cleanup_staging
-from scripts.publishing.projection_storage import is_managed_staging_path as is_managed_staging_path
 from scripts.publishing.projection_storage import projection_cache_lock as projection_cache_lock
 from scripts.publishing.projection_storage import reject_linked_payload
 
@@ -55,43 +56,10 @@ def run_git(command: list[str], cwd: Path | None = None, timeout: int = 180) -> 
     return subprocess.run(command, cwd=cwd, env=_git_env(cwd), capture_output=True, text=True, timeout=timeout)
 
 
-def prepare_staging(staging: Path, remote_url: str, branch: str = "main") -> None:
-    """Reset an authorized disposable checkout to its remote baseline and empty the tree."""
-    path = staging.resolve()
-    if not (path / ".git").is_dir():
-        if path.exists() and any(path.iterdir()):
-            raise RuntimeError(f"staging path is not an empty git checkout: {path}")
-        path.parent.mkdir(parents=True, exist_ok=True)
-        result = run_git(["git", "clone", "--branch", branch, remote_url, str(path)], timeout=240)
-        if result.returncode:
-            raise RuntimeError(result.stderr.strip() or "git clone failed")
-
-    remote = run_git(["git", "remote", "get-url", "origin"], path)
-    command = (
-        ["git", "remote", "set-url", "origin", remote_url]
-        if remote.returncode == 0
-        else ["git", "remote", "add", "origin", remote_url]
-    )
-    result = run_git(command, path)
-    if result.returncode:
-        raise RuntimeError(result.stderr.strip() or f"failed: {' '.join(command)}")
-
-    for command in (
-        ["git", "fetch", "origin", branch],
-        ["git", "checkout", branch],
-        ["git", "reset", "--hard", f"origin/{branch}"],
-        ["git", "clean", "-fdx"],
-        ["git", "rm", "-r", "--ignore-unmatch", "."],
-    ):
-        result = run_git(command, path)
-        if result.returncode:
-            raise RuntimeError(result.stderr.strip() or f"failed: {' '.join(command)}")
-
-
 def prepare_initializable_staging(staging: Path, remote_url: str, verify_baseline, branch: str = "main") -> str | None:
     """Opt-in bootstrap after publisher authorization; reject unknown remote contents.
 
-    Existing publishers retain prepare_staging's behavior. The caller verifies the
+    The caller verifies the
     fetched baseline before any destructive reset of this disposable checkout.
     """
     path = staging.absolute()
@@ -161,7 +129,7 @@ def prepare_initializable_staging(staging: Path, remote_url: str, verify_baselin
                        if line.split()[-1:] == [f"refs/heads/{branch}"])
     cached = run_git(["git", "rev-parse", "--verify", ref], path)
     if cached.returncode or cached.stdout.strip() != remote_head:
-        checked("fetch", "--depth=1", "--filter=blob:none", "--no-tags", "origin",
+        checked("fetch", "--depth=2", "--filter=blob:none", "--no-tags", "origin",
                 f"+refs/heads/{branch}:{ref}", phase="fetch")
     else:
         print("[INFO] projection staging phase fetch: cache-hit (0.00s)")
@@ -334,3 +302,125 @@ def preview_staging_remotely(staging: Path, message: str) -> str:
                     deleted.stderr.strip()
                     or f"temporary preview branch could not be safely deleted: {branch}"
                 )
+
+def build_parser():
+    parser = argparse.ArgumentParser(description="Verify or publish a registered projection")
+    parser.add_argument("--record-id", required=True)
+    parser.add_argument("--agent", default="codex")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--push", action="store_true")
+    mode.add_argument("--preview", action="store_true")
+    parser.add_argument("--force-dirty", action="store_true")
+    parser.add_argument("--skip-tests", action="store_true")
+    return parser
+
+
+def verify_source(path, ref, publisher_script):
+    from scripts.workspace.runtime import WORKSPACE_ROOT
+
+    result = run_git(["git", "show", f"{ref}:PROJECTION_SOURCE.json"], path)
+    if result.returncode:
+        raise RuntimeError("Missing projection provenance; audit required")
+    marker = json.loads(result.stdout)
+    revision = marker.get("source_revision") if isinstance(marker, dict) else None
+    if (not isinstance(revision, str) or not re.fullmatch("[0-9a-f]{40}", revision)
+            or marker.get("publisher") != publisher_script
+            or run_git(["git", "merge-base", "--is-ancestor", revision, "HEAD"], WORKSPACE_ROOT).returncode):
+        raise RuntimeError("Unrecognized projection provenance; audit required")
+    tree = run_git(["git", "ls-tree", "-r", "-z", ref], path)
+    if tree.returncode or any(not item.startswith(("100644 blob ", "100755 blob "))
+                              for item in tree.stdout.split("\0") if item):
+        raise RuntimeError("Unexpected projection tree; audit required")
+
+
+def publish(publisher_id, script, configure, argv=None):
+    from scripts.workspace.governance.configuration import POLICY_PATH, load_yaml
+    from scripts.workspace.runtime import WORKSPACE_ROOT
+    from scripts.publishing.workspace_state import workspace_clean_for_record
+
+    args = build_parser().parse_args(argv)
+    if args.force_dirty and not args.preview:
+        raise SystemExit("--force-dirty is available only for a preview")
+    try:
+        policy = load_yaml(POLICY_PATH)
+        entry = policy["managed_platform_publishers"][publisher_id]
+        staging = Path(entry["staging_path"])
+        remote, = entry["remote_urls"]
+        require_managed_publish_authorization(publisher_id=publisher_id, publisher_script=script,
+            record_id=args.record_id, agent=args.agent, staging_path=str(staging), remote_url=remote)
+        if not args.force_dirty and not workspace_clean_for_record(WORKSPACE_ROOT, args.record_id):
+            raise RuntimeError("Workspace must be clean before synchronization")
+        result = run_git(["git", "rev-parse", "HEAD"], WORKSPACE_ROOT)
+        if result.returncode:
+            raise RuntimeError("Cannot resolve Workspace revision")
+        revision = result.stdout.strip()
+        if args.push:
+            from scripts.publishing.sync_public_projections import integrated_main_error, git_ref
+            error = integrated_main_error(revision, git_ref("refs/heads/main"), git_ref("refs/remotes/origin/main"))
+            if error:
+                raise RuntimeError(error)
+        export, verifier = configure(policy)
+        def verify_baseline(path, ref):
+            if verifier:
+                verifier(path, ref)
+            else:
+                verify_source(path, ref, script)
+                verify_cached_revision(path, ref)
+        with projection_cache_lock(staging):
+            if any(item.name not in {"checkout", "publish.lock"} for item in staging.iterdir()):
+                raise RuntimeError("Registered staging has unexpected contents; audit required")
+            checkout = staging / "checkout"
+            baseline = prepare_initializable_staging(checkout, remote, verify_baseline)
+            if baseline and not verifier:
+                remember_revision(checkout, baseline)
+            export(checkout, revision, args)
+            reject_linked_payload(checkout)
+            current = run_git(["git", "rev-parse", "HEAD"], WORKSPACE_ROOT)
+            if current.returncode or current.stdout.strip() != revision or (
+                not args.force_dirty and not workspace_clean_for_record(WORKSPACE_ROOT, args.record_id)
+            ):
+                raise RuntimeError("Workspace changed during generation; inspect the retained checkout")
+            if args.preview:
+                preview_staging_remotely(checkout, f"preview: {publisher_id}")
+                if baseline is None:
+                    clear_verified_export(checkout)
+                    result = run_git(["git", "update-ref", "-d", "refs/heads/main"], checkout)
+                    if result.returncode:
+                        raise RuntimeError("Cannot restore empty cache after preview")
+            elif args.push:
+                commit_and_push(checkout, f"sync: {publisher_id}")
+                result = run_git(["git", "rev-parse", "HEAD"], checkout)
+                remote_head = run_git(["git", "ls-remote", remote, "refs/heads/main"])
+                if (result.returncode or remote_head.returncode
+                        or remote_head.stdout.split()[:1] != [result.stdout.strip()]):
+                    raise RuntimeError("Cannot confirm published projection revision")
+                if not verifier:
+                    remember_revision(checkout, result.stdout.strip())
+                print(f"[OK] Workspace {revision}; projection {result.stdout.strip()}")
+            else:
+                clear_verified_export(checkout)
+                print(f"[OK] Dry run verified Workspace {revision}; no remote changes")
+        print("[INFO] Retained verified Git checkout for incremental publication")
+    except (RuntimeError, ValueError, KeyError, OSError, subprocess.TimeoutExpired) as error:
+        print(f"[FAIL] {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def verify_cached_revision(path, ref):
+    pin = run_git(["git", "rev-parse", "--verify", "--quiet", "refs/projection/verified"], path)
+    if pin.returncode == 0:
+        if pin.stdout.strip() != ref:
+            raise RuntimeError("Remote changed outside this cache; audit required")
+        return
+    # Inspect the parent on first contact. A manual edit that merely retained
+    # the last publisher's provenance must never become the trusted baseline.
+    changed = run_git(["git", "diff-tree", "--root", "--no-commit-id", "--name-only",
+                       "-r", ref, "--", "PROJECTION_SOURCE.json"], path)
+    if pin.returncode != 1 or changed.returncode or changed.stdout.strip() != "PROJECTION_SOURCE.json":
+        raise RuntimeError("Cannot establish a fresh projection baseline; audit required")
+
+
+def remember_revision(checkout, revision):
+    if run_git(["git", "update-ref", "refs/projection/verified", revision], checkout).returncode:
+        raise RuntimeError("Unable to record verified remote revision")

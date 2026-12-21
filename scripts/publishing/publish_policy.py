@@ -129,7 +129,9 @@ EXCLUDED_PATHS = {
     "scripts/publishing/publish_skill_collection.py",
     "scripts/publishing/publish_check_skill_collection.py",
     "scripts/publishing/sync_skill_collection_repo.py",
-    "scripts/publishing/sync_skill_collection_repo.py",
+    "scripts/publishing/readme_templates/frame/projection-contract.json",
+    "scripts/tests/publishing/test_skill_collection_ci.py",
+    "scripts/publishing/readme_templates/anieer-skills",
     "scripts/tests/publishing/test_publish_skill_collection.py",
     # This test exercises the private generator's machine-path substitution
     # table. The public skeleton receives a scrubbed generator, so retaining

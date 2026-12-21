@@ -1,3 +1,4 @@
+from scripts.workspace.governance.configuration import load_yaml, POLICY_PATH
 import json
 import hashlib
 from pathlib import Path
@@ -159,32 +160,30 @@ def test_baseline_matches_referenced_authoritative_export(monkeypatch, tmp_path,
 
 
 def test_authorization_precedes_external_operations(monkeypatch):
-    monkeypatch.setattr(publisher, "load_yaml", lambda *_: {})
-    monkeypatch.setattr(publisher, "config", lambda *_: (Path("source"), Path("staging"), "registered"))
     monkeypatch.setattr(sync, "require_managed_publish_authorization", lambda **kw: (_ for _ in ()).throw(ValueError("denied")))
     monkeypatch.setattr(sync, "prepare_initializable_staging", lambda *_: pytest.fail("unauthorized prepare"))
-    monkeypatch.setattr(sync, "cleanup_staging", lambda *_: pytest.fail("unauthorized cleanup"))
     assert publisher.main(["--record-id", "TASK-test", "--push"]) == 1
 
 
 def test_push_failure_preserves_staging(monkeypatch, tmp_path, package_source):
     source = package_source
-    monkeypatch.setattr(publisher, "load_yaml", lambda *_: {})
-    monkeypatch.setattr(publisher, "config", lambda *_: (source, tmp_path, "registered"))
+    policy = load_yaml(POLICY_PATH)
+    policy["managed_platform_publishers"]["ai_workbench"]["staging_path"] = str(tmp_path)
+    monkeypatch.setattr("scripts.workspace.governance.configuration.load_yaml", lambda *_: policy)
     monkeypatch.setattr(sync, "require_managed_publish_authorization", lambda **kw: None)
-    monkeypatch.setattr(publisher, "workspace_clean_for_record", lambda *_: True)
+    monkeypatch.setattr("scripts.publishing.workspace_state.workspace_clean_for_record", lambda *_: True)
+    monkeypatch.setattr("scripts.publishing.sync_public_projections.git_ref", lambda *_: "a" * 40)
     monkeypatch.setattr(sync, "run_git", lambda *a, **kw: result("a" * 40))
     monkeypatch.setattr(sync, "prepare_initializable_staging", lambda *_: None)
     monkeypatch.setattr(publisher, "verify_export", lambda *a, **kw: None)
     monkeypatch.setattr(sync, "commit_and_push", lambda *_: (_ for _ in ()).throw(RuntimeError("push rejected")))
-    monkeypatch.setattr(sync, "cleanup_staging", lambda *_: pytest.fail("failed staging must remain"))
     assert publisher.main(["--record-id", "TASK-test", "--push"]) == 1
     assert (tmp_path / "checkout" / "PROJECTION_SOURCE.json").is_file()
 
 
 def test_registered_config_and_dispatch(package_source):
     from scripts.publishing.sync_public_projections import registered_publishers
-    policy = publisher.load_yaml(publisher.POLICY_PATH)
+    policy = load_yaml(POLICY_PATH)
     source, staging, remote = publisher.config(policy)
     assert source.name == "ai-workbench"
     assert staging.name == "ai-workbench-public"

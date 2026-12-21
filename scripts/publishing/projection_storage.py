@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import os
-import shutil
 import stat
 from contextlib import contextmanager
 from pathlib import Path
@@ -54,32 +53,3 @@ def _is_link(path: Path) -> bool:
     return stat.S_ISLNK(info.st_mode) or bool(
         getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
     )
-
-
-def is_managed_staging_path(path: Path, root: Path, checkout_name: str) -> bool:
-    try:
-        resolved, expected_root = path.resolve(), root.resolve()
-        resolved.relative_to(expected_root)
-    except ValueError:
-        return False
-    return resolved.parent == expected_root and resolved.name == checkout_name
-
-
-def cleanup_staging(staging: Path, managed_path: Path, keep: bool = False) -> bool:
-    path = staging.resolve()
-    if keep or not path.exists():
-        return True
-    if path != managed_path.resolve():
-        print(f"[WARN] Custom staging path was not removed automatically: {path}")
-        return False
-
-    def remove_readonly(function, filename, _exc_info):
-        os.chmod(filename, stat.S_IWRITE)
-        function(filename)
-
-    try:
-        shutil.rmtree(path, onerror=remove_readonly)
-    except OSError as exc:
-        print(f"[WARN] Staging cleanup failed: {exc}")
-        return False
-    return True
