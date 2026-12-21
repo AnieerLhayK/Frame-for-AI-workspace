@@ -1,8 +1,8 @@
-# Canonical task definitions for the PROJECT_CONTEXT task domain.
 tasks:
   privacy_preset_acceptance:
     use_when:
-    - Verifying the named Privacy preset on explicitly approved synthetic material without changing its implementation.
+    - Verifying the named Privacy preset on explicitly approved synthetic material
+      without changing its implementation.
     use_when_zh:
     - 用明确批准的合成材料验收 Privacy 专用角色，不修改其实现。
     required:
@@ -61,11 +61,13 @@ tasks:
     validation:
     - python -m unittest scripts.tests.workspace.test_resolve_task_context
     - python -m scripts.workspace.resolve_task_context --list
-    - python -m scripts.workspace.resolve_task_context platform_exposure_audit --bind platform=codex --format json
+    - python -m scripts.workspace.resolve_task_context platform_exposure_audit --bind
+      platform=codex --format json
     - git diff --check
   knowledge_interface_tooling:
     use_when:
-    - Changing the bounded knowledge registry list, validation, or path explanation interface.
+    - Changing the bounded knowledge registry list, validation, or path explanation
+      interface.
     use_when_zh:
     - 修改有边界的知识注册表列表、校验或路径说明接口
     required:
@@ -105,13 +107,13 @@ tasks:
     - python -m unittest scripts.tests.validation.test_validate_project_context
     - python -m scripts.workspace.workspace_cli knowledge list
     - python -m scripts.workspace.workspace_cli knowledge validate
-    - python -m scripts.workspace.resolve_task_context knowledge_interface_tooling --format
-      json
+    - python -m scripts.workspace.resolve_task_context knowledge_interface_tooling
+      --format json
     - git diff --check
   project_memory_maintenance:
     use_when:
-    - Reconciling current status, handoff notes, or recent completed-task
-      metadata without changing workspace behavior.
+    - Reconciling current status, handoff notes, or recent completed-task metadata
+      without changing workspace behavior.
     use_when_zh:
     - 更新当前状态、交接记录或已完成任务元数据，不改变工作区行为
     required:
@@ -141,13 +143,15 @@ tasks:
     - PROJECT_CONTEXT/documentation/doc_pair_registry.yaml
     - PROJECT_CONTEXT/potential_for_future/
     validation:
-    - python -m scripts.workspace.resolve_task_context project_memory_maintenance --format json
+    - python -m scripts.workspace.resolve_task_context project_memory_maintenance
+      --format json
     - python -m scripts.workspace.workspace_cli summary --format json
     - python -m scripts.workspace.workspace_cli health --with-tests
     - git diff --check
   usage_guide_edit:
     use_when:
-    - Changing platform loading notes, workspace CLI guidance, or public template guides.
+    - Changing platform loading notes, workspace CLI guidance, or public template
+      guides.
     use_when_zh:
     - 修改平台加载说明、workspace CLI 指南或公开模板引导文档
     required:
@@ -249,8 +253,10 @@ tasks:
     - scripts/tests/workspace/test_startup_context_policy.py
     validation:
     - python -m unittest scripts.tests.workspace.test_resolve_task_context scripts.tests.workspace.test_startup_context_policy
-    - python -m scripts.workspace.resolve_task_context platform_exposure_audit --bind platform=codex --format json
-    - python -m scripts.workspace.resolve_task_context skill_metadata_update --bind target-skill=packages/character-system/engineering/generation/character-generator
+    - python -m scripts.workspace.resolve_task_context platform_exposure_audit --bind
+      platform=codex --format json
+    - python -m scripts.workspace.resolve_task_context skill_metadata_update --bind
+      target-skill=packages/character-system/engineering/generation/character-generator
       --format json
     - git diff --check
   task_registry_update:
@@ -366,6 +372,6 @@ tasks:
     - node --test scripts/tests/workspace/test_harness_refresh.mjs
     - python -m scripts.workspace.workspace_cli knowledge validate
     - python -m scripts.workspace.workspace_cli knowledge list
-    - python -m scripts.workspace.resolve_task_context workspace_engineering_knowledge --format
-      json
+    - python -m scripts.workspace.resolve_task_context workspace_engineering_knowledge
+      --format json
     - git diff --check

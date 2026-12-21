@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 
 from scripts.workspace.governance.cli import add_lease_commands
+from scripts.workspace.runtime import WORKSPACE_ROOT
 
 
 def add_output_options(parser: argparse.ArgumentParser) -> None:
@@ -57,6 +58,15 @@ def _add_navigation(commands) -> None:
     )
     summary.add_argument("--recent", type=int, default=5)
     summary.add_argument("--format", choices=("text", "json"), default="text")
+
+    if (WORKSPACE_ROOT / "scripts" / "publishing" / "launch_projection_dashboard.py").is_file():
+        far_browse = commands.add_parser(
+            "far-browse",
+            help="Open the AI Workbench projection repository status dashboard.",
+        )
+        far_browse.add_argument("--demo", action="store_true", help="Open with simulated data.")
+        far_browse.add_argument("--theme", choices=("light", "dark"), default="light")
+        far_browse.add_argument("--record-id", default="", help="Optional active TASK ID to pre-fill.")
 
 
 def _add_delivery(commands) -> None:

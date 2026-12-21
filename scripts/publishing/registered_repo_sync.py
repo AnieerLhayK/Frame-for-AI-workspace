@@ -211,15 +211,16 @@ def require_managed_publish_authorization(
         raise ValueError(result["reason"])
 
 
-def preview_staging_remotely(staging: Path, message: str) -> str:
-    """Push generated staging to a unique temporary remote branch, then delete it."""
-    if not sys.stdin.isatty():
-        raise RuntimeError("remote preview requires an interactive terminal")
+def push_preview_branch(staging: Path, message: str) -> tuple[str, str, str]:
+    """Commit generated staging and push to a unique temporary remote branch without blocking stdin.
 
+    Returns ``(branch_name, commit_sha, remote_url)``.
+    """
     path = staging.resolve()
     remote = run_git(["git", "remote", "get-url", "origin"], path)
     if remote.returncode or not remote.stdout.strip():
         raise RuntimeError(remote.stderr.strip() or "staging checkout has no origin remote")
+    remote_url = remote.stdout.strip()
 
     branch = f"codex-preview/{uuid.uuid4().hex}"
     refs = run_git(["git", "ls-remote", "--heads", "origin", f"refs/heads/{branch}"], path)
@@ -228,80 +229,91 @@ def preview_staging_remotely(staging: Path, message: str) -> str:
     if refs.stdout.strip():
         raise RuntimeError(f"temporary preview branch already exists: {branch}")
 
-    published_head: str | None = None
-    created = False
+    commit_changes(path, message)
+    head = run_git(["git", "rev-parse", "HEAD"], path)
+    if head.returncode or not head.stdout.strip():
+        raise RuntimeError(head.stderr.strip() or "could not resolve preview commit")
+    published_head = head.stdout.strip()
+    push_error: str | None = None
     try:
-        commit_changes(path, message)
-        head = run_git(["git", "rev-parse", "HEAD"], path)
-        if head.returncode or not head.stdout.strip():
-            raise RuntimeError(head.stderr.strip() or "could not resolve preview commit")
-        published_head = head.stdout.strip()
-        push_error: str | None = None
-        try:
-            pushed = run_git(
-                [
-                    "git", "push", f"--force-with-lease=refs/heads/{branch}:",
-                    "origin", f"{published_head}:refs/heads/{branch}",
-                ],
-                path,
-                timeout=240,
-            )
-            if pushed.returncode:
-                push_error = pushed.stderr.strip() or "temporary preview push failed"
-        except subprocess.TimeoutExpired:
-            push_error = "temporary preview push timed out"
-
-        pushed_ref = run_git(
-            ["git", "ls-remote", "--heads", "origin", f"refs/heads/{branch}"], path
+        pushed = run_git(
+            [
+                "git", "push", f"--force-with-lease=refs/heads/{branch}:",
+                "origin", f"{published_head}:refs/heads/{branch}",
+            ],
+            path,
+            timeout=240,
         )
-        if pushed_ref.returncode:
-            cleanup = run_git(
-                [
-                    "git", "push", f"--force-with-lease=refs/heads/{branch}:{published_head}",
-                    "origin", f":refs/heads/{branch}",
-                ],
-                path,
-                timeout=240,
+        if pushed.returncode:
+            push_error = pushed.stderr.strip() or "temporary preview push failed"
+    except subprocess.TimeoutExpired:
+        push_error = "temporary preview push timed out"
+
+    pushed_ref = run_git(
+        ["git", "ls-remote", "--heads", "origin", f"refs/heads/{branch}"], path
+    )
+    if pushed_ref.returncode:
+        cleanup = run_git(
+            [
+                "git", "push", f"--force-with-lease=refs/heads/{branch}:{published_head}",
+                "origin", f":refs/heads/{branch}",
+            ],
+            path,
+            timeout=240,
+        )
+        if cleanup.returncode:
+            print(
+                f"[WARN] Preview branch state is unknown and guarded cleanup failed; inspect remote ref: {branch}",
+                file=sys.stderr,
             )
-            if cleanup.returncode:
-                print(
-                    f"[WARN] Preview branch state is unknown and guarded cleanup failed; inspect remote ref: {branch}",
-                    file=sys.stderr,
-                )
-            else:
-                print(f"[INFO] Removed preview branch after ambiguous push result: {branch}")
-            raise RuntimeError(pushed_ref.stderr.strip() or "could not verify temporary preview branch")
-        remote_head = pushed_ref.stdout.split(maxsplit=1)[0] if pushed_ref.stdout.strip() else None
-        created = remote_head == published_head
-        if not created:
-            if remote_head:
-                print(
-                    f"[WARN] Preview branch moved to another revision and was left untouched; inspect ref: {branch}",
-                    file=sys.stderr,
-                )
-            raise RuntimeError(push_error or "temporary preview branch was not created at the expected revision")
+        else:
+            print(f"[INFO] Removed preview branch after ambiguous push result: {branch}")
+        raise RuntimeError(pushed_ref.stderr.strip() or "could not verify temporary preview branch")
+    remote_head = pushed_ref.stdout.split(maxsplit=1)[0] if pushed_ref.stdout.strip() else None
+    if remote_head != published_head:
+        if remote_head:
+            print(
+                f"[WARN] Preview branch moved to another revision and was left untouched; inspect ref: {branch}",
+                file=sys.stderr,
+            )
+        raise RuntimeError(push_error or "temporary preview branch was not created at the expected revision")
+    return branch, published_head, remote_url
+
+
+def cleanup_preview_branch(staging: Path, branch: str, expected_commit: str) -> None:
+    """Delete a temporary preview branch only if it still points to expected_commit."""
+    path = staging.resolve()
+    deleted = run_git(
+        [
+            "git", "push", f"--force-with-lease=refs/heads/{branch}:{expected_commit}",
+            "origin", f":refs/heads/{branch}",
+        ],
+        path,
+        timeout=240,
+    )
+    if deleted.returncode:
+        print(
+            f"[WARN] Temporary preview branch may remain; inspect and clean up if it still points to {expected_commit}: {branch}",
+            file=sys.stderr,
+        )
+        raise RuntimeError(
+            deleted.stderr.strip()
+            or f"temporary preview branch could not be safely deleted: {branch}"
+        )
+
+
+def preview_staging_remotely(staging: Path, message: str) -> str:
+    """Push generated staging to a unique temporary remote branch, then delete it."""
+    if not sys.stdin.isatty():
+        raise RuntimeError("remote preview requires an interactive terminal")
+
+    branch, published_head, _ = push_preview_branch(staging, message)
+    try:
         print(f"[PREVIEW] Inspect registered remote branch: {branch}")
         input("Press Enter after inspecting the preview; the temporary branch will be deleted. ")
         return branch
     finally:
-        if created and published_head:
-            deleted = run_git(
-                [
-                    "git", "push", f"--force-with-lease=refs/heads/{branch}:{published_head}",
-                    "origin", f":refs/heads/{branch}",
-                ],
-                path,
-                timeout=240,
-            )
-            if deleted.returncode:
-                print(
-                    f"[WARN] Temporary preview branch may remain; inspect and clean up if it still points to {published_head}: {branch}",
-                    file=sys.stderr,
-                )
-                raise RuntimeError(
-                    deleted.stderr.strip()
-                    or f"temporary preview branch could not be safely deleted: {branch}"
-                )
+        cleanup_preview_branch(staging, branch, published_head)
 
 def build_parser():
     parser = argparse.ArgumentParser(description="Verify or publish a registered projection")

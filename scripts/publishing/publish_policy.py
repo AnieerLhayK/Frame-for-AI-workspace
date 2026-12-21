@@ -104,6 +104,10 @@ EXCLUDED_PATHS = {
     # placeholder; private package implementations stay in their source repo.
     "packages/sci-system",
     "packages/ai-workbench",
+    # The projection dashboard imports the private Workbench application.
+    "scripts/publishing/launch_projection_dashboard.py",
+    "scripts/publishing/projection_dashboard_adapter.py",
+    "scripts/tests/publishing/test_projection_dashboard_adapter.py",
     "packages/vivado-experiments-operator",
     "PROJECT_CONTEXT/tasks/registry/domains/vivado-experiments.yaml",
     "packages/agent-income",
@@ -273,7 +277,7 @@ TEMPLATE_FILES: set[str] = {
 SKELETON_DIRS = []
 
 PUBLIC_EXTENSION_LAYERS = ("skills/internal", "skills/external", "packages")
-PRIVATE_TASK_IDS = {"workspace_private_data_migration", "disk_scan_runtime_maintenance"}
+PRIVATE_TASK_IDS = {"workspace_private_data_migration", "disk_scan_runtime_maintenance", "external_project_registration"}
 
 def _compile_substitutions() -> list[tuple[re.Pattern[str], str]]:
     """Compile substitutions for literal and JSON-escaped Windows paths."""

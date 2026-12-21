@@ -1,13 +1,18 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
+import math
 import os
 import re
+import stat
 import subprocess
 import sys
-from pathlib import Path
-from typing import Any, Callable
+import tempfile
+import time
+from pathlib import Path, PureWindowsPath
+from typing import Any, Callable, Iterator
 
 import yaml
 
@@ -21,6 +26,9 @@ MANIFEST_PATH = WORKSPACE_ROOT / "workspace_manifest.yaml"
 DSH_SKILL_CATALOG = WORKSPACE_ROOT / "shared/governance/dsh_skill_catalog.yaml"
 SKILL_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 FRONTMATTER_PATTERN = re.compile(r"\A---\s*\n(.*?)\n---\s*(?:\n|\Z)", re.DOTALL)
+UNRESOLVED_ENV_VAR_PATTERN = re.compile(
+    r"(?:%[^%\\/]+%|\$\{[^}]+\}|\$[A-Za-z_][A-Za-z0-9_]*)"
+)
 
 
 def load_manifest(path: Path = MANIFEST_PATH) -> dict[str, Any]:
@@ -132,12 +140,291 @@ def projection_state(link_path: Path, target_path: Path) -> str:
     return "BLOCKED_EXISTING_ITEM"
 
 
+def default_antigravity_skills_config() -> Path:
+    override = os.environ.get("ANTIGRAVITY_SKILLS_CONFIG", "").strip()
+    if override:
+        expanded = os.path.expanduser(os.path.expandvars(override))
+        if UNRESOLVED_ENV_VAR_PATTERN.search(expanded):
+            raise ValueError(f"unresolved environment variable in ANTIGRAVITY_SKILLS_CONFIG: {override}")
+        candidate = Path(expanded)
+        if not candidate.is_absolute():
+            raise ValueError(f"ANTIGRAVITY_SKILLS_CONFIG must resolve to an absolute path: {override}")
+        return candidate
+    return Path.home() / ".gemini" / "config" / "skills.json"
+
+
+def _is_link_or_reparse(path: Path) -> bool:
+    try:
+        st = os.lstat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except OSError:
+        return True
+    if stat.S_ISLNK(st.st_mode) or bool(getattr(st, "st_file_attributes", 0) & 0x400):
+        return True
+    try:
+        if path.is_symlink() or getattr(path, "is_junction", lambda: False)():
+            return True
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except OSError:
+        return True
+    return False
+
+
+def _antigravity_config_blocked(config_path: Path) -> bool:
+    for candidate in (config_path, *config_path.parents):
+        if _is_link_or_reparse(candidate):
+            return True
+    return False
+
+
+def _is_drive_relative_path(path_value: str) -> bool:
+    win_path = PureWindowsPath(path_value)
+    return bool(win_path.drive) and not win_path.root
+
+
+def _normalize_dir_key(path_value: str | Path, *, base_dir: Path | None = None) -> str:
+    candidate = Path(str(path_value))
+    if not candidate.is_absolute() and base_dir is not None:
+        candidate = base_dir / candidate
+    return os.path.normcase(os.path.normpath(os.path.abspath(str(candidate))))
+
+
+def _strict_json_object_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key: {key}")
+        result[key] = value
+    return result
+
+
+def _reject_json_constant(value: str) -> Any:
+    raise ValueError(f"nonstandard JSON constant: {value}")
+
+
+def _strict_json_float(value: str) -> float:
+    parsed = float(value)
+    if not math.isfinite(parsed):
+        raise ValueError(f"non-finite JSON float: {value}")
+    return parsed
+
+
+def _read_antigravity_config_bytes(config_path: Path) -> tuple[bytes | None, str]:
+    if _antigravity_config_blocked(config_path):
+        return None, "BLOCKED_CONFIG_LINK"
+    try:
+        st = os.lstat(config_path)
+    except (FileNotFoundError, NotADirectoryError):
+        return None, "MISSING_CONFIG_FILE"
+    except OSError:
+        return None, "BLOCKED_CONFIG_LINK"
+    if not stat.S_ISREG(st.st_mode):
+        return None, "INVALID_CONFIG"
+    try:
+        return config_path.read_bytes(), "OK"
+    except OSError:
+        return None, "INVALID_CONFIG"
+
+
+def _load_antigravity_skills_config_with_snapshot(
+    config_path: Path,
+) -> tuple[dict[str, Any] | None, str, bytes | None]:
+    raw_bytes, read_state = _read_antigravity_config_bytes(config_path)
+    if read_state != "OK" or raw_bytes is None:
+        return None, read_state, None
+    try:
+        text = raw_bytes.decode("utf-8-sig")
+        data = json.loads(
+            text,
+            object_pairs_hook=_strict_json_object_pairs,
+            parse_constant=_reject_json_constant,
+            parse_float=_strict_json_float,
+        )
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
+        return None, "INVALID_CONFIG", raw_bytes
+    if not isinstance(data, dict):
+        return None, "INVALID_CONFIG", raw_bytes
+    entries = data.get("entries")
+    if "entries" in data and not isinstance(entries, list):
+        return None, "INVALID_CONFIG", raw_bytes
+    for entry in entries or []:
+        if not isinstance(entry, dict):
+            return None, "INVALID_CONFIG", raw_bytes
+        entry_path = entry.get("path")
+        if not isinstance(entry_path, str) or not entry_path.strip() or _is_drive_relative_path(entry_path):
+            return None, "INVALID_CONFIG", raw_bytes
+        if "include_only" in entry and entry["include_only"] is not None:
+            include_only = entry["include_only"]
+            if not isinstance(include_only, list) or not all(isinstance(item, str) for item in include_only):
+                return None, "INVALID_CONFIG", raw_bytes
+    return data, "OK", raw_bytes
+
+
+def _load_antigravity_skills_config(config_path: Path) -> tuple[dict[str, Any] | None, str]:
+    data, load_state, _ = _load_antigravity_skills_config_with_snapshot(config_path)
+    return data, load_state
+
+
+def antigravity_skills_config_state(config_path: Path, source: Path) -> str:
+    data, load_state = _load_antigravity_skills_config(config_path)
+    if load_state != "OK" or data is None:
+        return load_state
+    parent_key = _normalize_dir_key(source.parent)
+    skill_name = source.name
+    for entry in data.get("entries", []):
+        if _normalize_dir_key(entry["path"], base_dir=config_path.parent) != parent_key:
+            continue
+        include_only = entry.get("include_only")
+        if include_only is None or skill_name in include_only:
+            return "OK"
+    return "MISSING_CONFIG_ENTRY"
+
+
+def _acquire_os_lock(fd: int) -> None:
+    if os.name == "nt":
+        import msvcrt
+
+        os.lseek(fd, 0, os.SEEK_SET)
+        msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+    else:
+        import fcntl
+
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def _release_os_lock(fd: int) -> None:
+    if os.name == "nt":
+        import msvcrt
+
+        os.lseek(fd, 0, os.SEEK_SET)
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+
+        fcntl.flock(fd, fcntl.LOCK_UN)
+
+
+@contextlib.contextmanager
+def _antigravity_config_lock(
+    config_path: Path,
+    *,
+    timeout_sec: float = 5.0,
+    poll_sec: float = 0.02,
+) -> Iterator[None]:
+    if _antigravity_config_blocked(config_path):
+        raise ValueError("Antigravity skills config path is a symlink or reparse point")
+    config_path.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = config_path.with_name(f".{config_path.name}.lock")
+    if _antigravity_config_blocked(lock_path):
+        raise ValueError("Antigravity skills config path is a symlink or reparse point")
+    fd = os.open(str(lock_path), os.O_CREAT | os.O_RDWR)
+    locked = False
+    try:
+        deadline = time.monotonic() + timeout_sec
+        while True:
+            try:
+                _acquire_os_lock(fd)
+                locked = True
+                break
+            except (BlockingIOError, PermissionError, OSError):
+                if time.monotonic() >= deadline:
+                    raise OSError(f"timed out waiting for Antigravity skills config lock: {lock_path}")
+                time.sleep(poll_sec)
+        yield
+    finally:
+        if locked:
+            try:
+                _release_os_lock(fd)
+            except OSError:
+                pass
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+
+
+def sync_antigravity_skills_config(config_path: Path, source: Path) -> str:
+    if _antigravity_config_blocked(config_path):
+        raise ValueError("Antigravity skills config path is a symlink or reparse point")
+    with _antigravity_config_lock(config_path):
+        for attempt in range(2):
+            data, load_state, snapshot_bytes = _load_antigravity_skills_config_with_snapshot(config_path)
+            if load_state == "BLOCKED_CONFIG_LINK":
+                raise ValueError("Antigravity skills config path is a symlink or reparse point")
+            if load_state == "INVALID_CONFIG":
+                raise ValueError("Antigravity skills config is invalid JSON or has an unexpected schema")
+            expected_read_state = "MISSING_CONFIG_FILE" if load_state == "MISSING_CONFIG_FILE" else "OK"
+            if load_state == "MISSING_CONFIG_FILE" or data is None:
+                data = {"entries": []}
+            entries = data.setdefault("entries", [])
+            parent_key = _normalize_dir_key(source.parent)
+            skill_name = source.name
+            matching_entry: dict[str, Any] | None = None
+            for entry in entries:
+                if _normalize_dir_key(entry["path"], base_dir=config_path.parent) != parent_key:
+                    continue
+                include_only = entry.get("include_only")
+                if include_only is None or skill_name in include_only:
+                    return "OK"
+                if matching_entry is None:
+                    matching_entry = entry
+            if matching_entry is not None:
+                matching_entry["include_only"] = sorted(set(matching_entry["include_only"]) | {skill_name})
+            else:
+                entries.append(
+                    {
+                        "path": source.parent.as_posix(),
+                        "include_only": [skill_name],
+                    }
+                )
+            content = json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
+            tmp_path: Path | None = None
+            try:
+                with tempfile.NamedTemporaryFile(
+                    mode="w",
+                    encoding="utf-8",
+                    newline="\n",
+                    dir=config_path.parent,
+                    prefix=".skills.",
+                    suffix=".tmp",
+                    delete=False,
+                ) as handle:
+                    tmp_path = Path(handle.name)
+                    handle.write(content)
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                # Detect intervening changes from writers that do not hold the OS lock.
+                current_bytes, current_state = _read_antigravity_config_bytes(config_path)
+                if current_state == "BLOCKED_CONFIG_LINK":
+                    raise ValueError("Antigravity skills config path is a symlink or reparse point")
+                if current_state == "INVALID_CONFIG":
+                    raise ValueError("Antigravity skills config is invalid JSON or has an unexpected schema")
+                if (current_state, current_bytes) != (expected_read_state, snapshot_bytes):
+                    if attempt == 0:
+                        continue
+                    raise OSError("Antigravity skills config was modified concurrently")
+                os.replace(tmp_path, config_path)
+                tmp_path = None
+                return "UPDATED"
+            finally:
+                if tmp_path is not None and tmp_path.exists():
+                    try:
+                        tmp_path.unlink()
+                    except OSError:
+                        pass
+    raise OSError("Antigravity skills config was modified concurrently")
+
+
 def list_skills(
     manifest: dict[str, Any],
     *,
     platform: str | None = None,
+    antigravity_config: Path | None = None,
 ) -> dict[str, Any]:
     root = workspace_root(manifest)
+    resolved_ag_config: Path | None = antigravity_config
     rows: list[dict[str, Any]] = []
     for skill in manifest.get("skills", []):
         if not isinstance(skill, dict):
@@ -165,13 +452,25 @@ def list_skills(
                 continue
             link = Path(os.path.abspath(str(projection.get("link_path", ""))))
             target = resolve_workspace_path(root, str(projection.get("target_path", "")))
-            projections.append(
-                {
-                    "platform": str(projection.get("platform", "")),
-                    "projection_id": str(projection.get("id", "")),
-                    "state": projection_state(link, target),
-                }
-            )
+            platform_name = str(projection.get("platform", ""))
+            state = projection_state(link, target)
+            entry_row: dict[str, str] = {
+                "platform": platform_name,
+                "projection_id": str(projection.get("id", "")),
+                "state": state,
+            }
+            if platform_name == "antigravity":
+                if resolved_ag_config is None:
+                    resolved_ag_config = default_antigravity_skills_config()
+                cfg_state = antigravity_skills_config_state(resolved_ag_config, target)
+                entry_row["config_state"] = cfg_state
+                if state == "OK" and cfg_state != "OK":
+                    entry_row["state"] = (
+                        "CONFIG_DRIFT"
+                        if cfg_state in {"MISSING_CONFIG_ENTRY", "MISSING_CONFIG_FILE"}
+                        else cfg_state
+                    )
+            projections.append(entry_row)
         rows.append(
             {
                 "id": str(skill.get("id", "")),
@@ -474,6 +773,7 @@ def expose_skill(
     *,
     apply: bool = False,
     creator: Callable[[Path, Path], None] = create_projection,
+    antigravity_config: Path | None = None,
 ) -> dict[str, Any]:
     skill = manifest_skill(manifest, skill_id)
     if not skill:
@@ -509,11 +809,12 @@ def expose_skill(
     root = workspace_root(manifest)
     source = resolve_workspace_path(root, str(projection.get("target_path", "")))
     link = Path(os.path.abspath(str(projection.get("link_path", ""))))
+    platform_name = str(projection.get("platform", ""))
     state = projection_state(link, source)
-    payload = {
+    payload: dict[str, Any] = {
         "status": state,
         "skill_id": skill_id,
-        "platform": str(projection.get("platform", "")),
+        "platform": platform_name,
         "projection_id": projection_id,
         "source_path": str(source),
         "link_path": str(link),
@@ -523,12 +824,79 @@ def expose_skill(
         payload["status"] = "BLOCKED"
         payload["message"] = "manifest-selected source directory is missing"
         return payload
-    if state == "OK":
-        payload["message"] = "projection already points to the manifest-selected source"
-        return payload
     if state == "BLOCKED_EXISTING_ITEM":
         payload["status"] = "BLOCKED"
         payload["message"] = "existing file, directory, or incorrect link was preserved"
+        return payload
+
+    if platform_name == "antigravity":
+        cfg_path = (
+            antigravity_config if antigravity_config is not None else default_antigravity_skills_config()
+        )
+        cfg_state = antigravity_skills_config_state(cfg_path, source)
+        payload["config_path"] = str(cfg_path)
+        payload["config_state"] = cfg_state
+        if cfg_state == "BLOCKED_CONFIG_LINK":
+            payload["status"] = "BLOCKED"
+            payload["message"] = "Antigravity skills config path is a symlink or reparse point"
+            return payload
+        if cfg_state == "INVALID_CONFIG":
+            payload["status"] = "ERROR"
+            payload["message"] = "Antigravity skills config is invalid JSON or has an unexpected schema"
+            return payload
+        if state == "OK" and cfg_state == "OK":
+            payload["status"] = "OK"
+            payload["message"] = "projection and Antigravity skills.json entry are already in sync"
+            return payload
+        if not apply:
+            payload["status"] = "PLAN"
+            if state == "MISSING" and cfg_state != "OK":
+                payload["message"] = (
+                    "projection and Antigravity skills.json entry are missing; "
+                    "rerun with --apply to create and sync both"
+                )
+            elif state == "MISSING":
+                payload["message"] = (
+                    "projection is missing (Antigravity skills.json entry already exists); "
+                    "rerun with --apply to create it"
+                )
+            else:
+                payload["message"] = (
+                    "projection exists, but Antigravity skills.json entry is missing; "
+                    "rerun with --apply to sync it"
+                )
+            return payload
+        created_link = False
+        if state == "MISSING":
+            try:
+                creator(link, source)
+            except OSError as exc:
+                payload["status"] = "ERROR"
+                payload["message"] = f"failed to create projection: {exc}"
+                return payload
+            created_link = True
+        if cfg_state != "OK":
+            try:
+                sync_antigravity_skills_config(cfg_path, source)
+            except (OSError, ValueError) as exc:
+                payload["status"] = "ERROR"
+                prefix = "projection created, but " if created_link else ""
+                payload["message"] = f"{prefix}failed to sync Antigravity skills.json: {exc}"
+                return payload
+            payload["config_state"] = "OK"
+        if created_link and cfg_state != "OK":
+            payload["status"] = "CREATED"
+            payload["message"] = "projection created from manifest and synced to Antigravity skills.json"
+        elif created_link:
+            payload["status"] = "CREATED"
+            payload["message"] = "projection created from manifest (Antigravity skills.json already in sync)"
+        else:
+            payload["status"] = "UPDATED"
+            payload["message"] = "synced skill entry to Antigravity skills.json"
+        return payload
+
+    if state == "OK":
+        payload["message"] = "projection already points to the manifest-selected source"
         return payload
     if not apply:
         payload["status"] = "PLAN"
@@ -576,7 +944,15 @@ def render(payload: dict[str, Any], output_format: str) -> None:
             )
         return
     print(f"Status: {payload['status']}")
-    for key in ("skill_id", "source_path", "platform", "link_path", "message"):
+    for key in (
+        "skill_id",
+        "source_path",
+        "platform",
+        "link_path",
+        "config_path",
+        "config_state",
+        "message",
+    ):
         if payload.get(key):
             print(f"{key.replace('_', ' ').title()}: {payload[key]}")
     for finding in payload.get("findings", []):

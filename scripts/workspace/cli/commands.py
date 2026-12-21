@@ -360,10 +360,24 @@ def explain_command(args: argparse.Namespace) -> list[str]:
     return command
 
 
+def far_browse_command(args: argparse.Namespace) -> list[str]:
+    command = [
+        sys.executable,
+        "-m", "scripts.publishing.launch_projection_dashboard",
+        "--theme", args.theme,
+    ]
+    if args.demo:
+        command.append("--demo")
+    if args.record_id:
+        command.extend(["--record-id", args.record_id])
+    return command
+
+
 COMMANDS = {
     "bootstrap": bootstrap_command,
     "health": health_command,
     "summary": summary_command,
+    "far-browse": far_browse_command,
     "sessions": sessions_command,
     "agent": agent_command,
     "skill": skill_command,

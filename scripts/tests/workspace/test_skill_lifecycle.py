@@ -4,6 +4,7 @@ import subprocess
 import contextlib
 import io
 import json
+import os
 import stat
 import sys
 import tempfile
@@ -13,12 +14,15 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from scripts.workspace.skill_lifecycle import (
+    antigravity_skills_config_state,
+    default_antigravity_skills_config,
     expose_skill,
     init_skill,
     list_skills,
     preview_dsh_skills,
     render_dsh_skill_pointer,
     projection_state,
+    sync_antigravity_skills_config,
     validate_skill,
 )
 
@@ -671,6 +675,332 @@ class SkillLifecycleTests(unittest.TestCase):
         result = preview_dsh_skills(self.manifest, catalog)
         self.assertEqual(result["skills"][0]["state"], "registration_required")
         self.assertFalse(result["activation_performed"])
+
+    def _add_antigravity_exposure(self) -> Path:
+        ag_link = self.root / "antigravity" / "demo"
+        self.manifest["skills"][0]["exposures"].append(
+            {"platform": "antigravity", "projection_id": "antigravity.demo"}
+        )
+        self.manifest["projections"].append(
+            {
+                "id": "antigravity.demo",
+                "platform": "antigravity",
+                "link_path": str(ag_link),
+                "target_path": "skills/demo",
+            }
+        )
+        return ag_link
+
+    def test_antigravity_expose_plan_detects_missing_skills_json_entry_even_when_link_ok(self) -> None:
+        self.create_valid_skill()
+        ag_link = self._add_antigravity_exposure()
+        ag_config = self.root / "gemini" / "config" / "skills.json"
+        ag_config.parent.mkdir(parents=True)
+        ag_config.write_text(
+            json.dumps({"entries": [{"path": self.skill_source.parent.as_posix(), "include_only": ["other"]}]}),
+            encoding="utf-8",
+        )
+        with patch("scripts.workspace.skill_lifecycle.projection_state", return_value="OK"):
+            result = expose_skill(
+                self.manifest,
+                "demo",
+                "antigravity",
+                apply=False,
+                antigravity_config=ag_config,
+            )
+        self.assertEqual(result["status"], "PLAN")
+        self.assertEqual(result["config_state"], "MISSING_CONFIG_ENTRY")
+        self.assertIn("skills.json", result["message"])
+        self.assertFalse(ag_link.exists())
+
+    def test_antigravity_expose_apply_creates_link_and_syncs_existing_and_new_buckets(self) -> None:
+        self.create_valid_skill()
+        ag_link = self._add_antigravity_exposure()
+        ag_config = self.root / "gemini" / "config" / "skills.json"
+        ag_config.parent.mkdir(parents=True)
+        ag_config.write_text(
+            json.dumps(
+                {
+                    "entries": [
+                        {"path": self.skill_source.parent.as_posix(), "include_only": ["zeta", "alpha"]},
+                        {"path": "D:/unrelated/bucket", "include_only": ["keep-me"]},
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+        calls: list[tuple[Path, Path]] = []
+
+        def creator(link: Path, target: Path) -> None:
+            calls.append((link, target))
+
+        result = expose_skill(
+            self.manifest,
+            "demo",
+            "antigravity",
+            apply=True,
+            creator=creator,
+            antigravity_config=ag_config,
+        )
+        self.assertEqual(result["status"], "CREATED")
+        self.assertEqual(result["config_state"], "OK")
+        self.assertEqual(calls, [(ag_link.resolve(), self.skill_source.resolve())])
+
+        saved = json.loads(ag_config.read_text(encoding="utf-8"))
+        self.assertEqual(saved["entries"][0]["include_only"], ["alpha", "demo", "zeta"])
+        self.assertEqual(saved["entries"][1], {"path": "D:/unrelated/bucket", "include_only": ["keep-me"]})
+
+        with patch("scripts.workspace.skill_lifecycle.projection_state", return_value="OK"):
+            second = expose_skill(
+                self.manifest,
+                "demo",
+                "antigravity",
+                apply=True,
+                creator=creator,
+                antigravity_config=ag_config,
+            )
+        self.assertEqual(second["status"], "OK")
+        self.assertEqual(second["config_state"], "OK")
+        self.assertEqual(len(calls), 1)
+
+    def test_antigravity_expose_apply_updates_config_only_and_creates_new_config_file(self) -> None:
+        self.create_valid_skill()
+        self._add_antigravity_exposure()
+        ag_config = self.root / "fresh-gemini" / "config" / "skills.json"
+        with patch("scripts.workspace.skill_lifecycle.projection_state", return_value="OK"):
+            result = expose_skill(
+                self.manifest,
+                "demo",
+                "antigravity",
+                apply=True,
+                antigravity_config=ag_config,
+            )
+        self.assertEqual(result["status"], "UPDATED")
+        self.assertEqual(result["config_state"], "OK")
+        saved = json.loads(ag_config.read_text(encoding="utf-8"))
+        self.assertEqual(
+            saved,
+            {
+                "entries": [
+                    {
+                        "path": self.skill_source.parent.as_posix(),
+                        "include_only": ["demo"],
+                    }
+                ]
+            },
+        )
+
+    def test_antigravity_list_surfaces_config_drift_and_clears_after_sync(self) -> None:
+        self.create_valid_skill()
+        self._add_antigravity_exposure()
+        ag_config = self.root / "gemini" / "config" / "skills.json"
+        ag_config.parent.mkdir(parents=True)
+        ag_config.write_text(json.dumps({"entries": []}), encoding="utf-8")
+
+        with patch("scripts.workspace.skill_lifecycle.projection_state", return_value="OK"):
+            drifted = list_skills(self.manifest, platform="antigravity", antigravity_config=ag_config)
+        proj = drifted["skills"][0]["projections"][0]
+        self.assertEqual(proj["state"], "CONFIG_DRIFT")
+        self.assertEqual(proj["config_state"], "MISSING_CONFIG_ENTRY")
+
+        self.assertEqual(sync_antigravity_skills_config(ag_config, self.skill_source.resolve()), "UPDATED")
+        self.assertEqual(antigravity_skills_config_state(ag_config, self.skill_source.resolve()), "OK")
+
+        with patch("scripts.workspace.skill_lifecycle.projection_state", return_value="OK"):
+            synced = list_skills(self.manifest, platform="antigravity", antigravity_config=ag_config)
+        proj_after = synced["skills"][0]["projections"][0]
+        self.assertEqual(proj_after["state"], "OK")
+        self.assertEqual(proj_after["config_state"], "OK")
+
+    def test_antigravity_config_fails_closed_on_malformed_json_and_reparse_link(self) -> None:
+        self.create_valid_skill()
+        self._add_antigravity_exposure()
+        ag_config = self.root / "gemini" / "config" / "skills.json"
+        ag_config.parent.mkdir(parents=True)
+        ag_config.write_text("{not valid json", encoding="utf-8")
+
+        malformed = expose_skill(
+            self.manifest,
+            "demo",
+            "antigravity",
+            apply=True,
+            antigravity_config=ag_config,
+        )
+        self.assertEqual(malformed["status"], "ERROR")
+        self.assertEqual(malformed["config_state"], "INVALID_CONFIG")
+
+        ag_config.write_text(json.dumps({"entries": []}), encoding="utf-8")
+        with patch("scripts.workspace.skill_lifecycle._is_link_or_reparse", return_value=True):
+            blocked = expose_skill(
+                self.manifest,
+                "demo",
+                "antigravity",
+                apply=True,
+                antigravity_config=ag_config,
+            )
+        self.assertEqual(blocked["status"], "BLOCKED")
+        self.assertEqual(blocked["config_state"], "BLOCKED_CONFIG_LINK")
+
+    def test_antigravity_config_blocks_linked_grandparent_and_lstat_errors(self) -> None:
+        self.create_valid_skill()
+        self._add_antigravity_exposure()
+        grandparent = self.root / "linked-gemini"
+        grandparent.mkdir()
+        ag_config = grandparent / "config" / "skills.json"
+
+        real_lstat = __import__("os").lstat
+
+        def linked_grandparent_lstat(path, *args, **kwargs):
+            if Path(path) == grandparent:
+                return SimpleNamespace(st_mode=stat.S_IFDIR, st_file_attributes=0x400)
+            return real_lstat(path, *args, **kwargs)
+
+        with patch("scripts.workspace.skill_lifecycle.os.lstat", side_effect=linked_grandparent_lstat):
+            blocked = expose_skill(
+                self.manifest,
+                "demo",
+                "antigravity",
+                apply=True,
+                antigravity_config=ag_config,
+            )
+        self.assertEqual(blocked["status"], "BLOCKED")
+        self.assertEqual(blocked["config_state"], "BLOCKED_CONFIG_LINK")
+        self.assertFalse(ag_config.parent.exists())
+
+        def denied_lstat(path, *args, **kwargs):
+            if Path(path) == grandparent:
+                raise PermissionError("access denied")
+            return real_lstat(path, *args, **kwargs)
+
+        with patch("scripts.workspace.skill_lifecycle.os.lstat", side_effect=denied_lstat):
+            denied = expose_skill(
+                self.manifest,
+                "demo",
+                "antigravity",
+                apply=True,
+                antigravity_config=ag_config,
+            )
+        self.assertEqual(denied["status"], "BLOCKED")
+        self.assertEqual(denied["config_state"], "BLOCKED_CONFIG_LINK")
+
+    def test_antigravity_config_rejects_invalid_utf8_duplicate_keys_and_nonstandard_constants(self) -> None:
+        self.create_valid_skill()
+        self._add_antigravity_exposure()
+        ag_config = self.root / "gemini" / "config" / "skills.json"
+        ag_config.parent.mkdir(parents=True)
+
+        invalid_payloads = [
+            b"\xff\xfeinvalid-utf8",
+            b'{"entries": [], "entries": []}',
+            b'{"entries": [], "extra": NaN}',
+        ]
+        for payload_bytes in invalid_payloads:
+            ag_config.write_bytes(payload_bytes)
+            with patch("scripts.workspace.skill_lifecycle.projection_state", return_value="OK"):
+                listed = list_skills(self.manifest, antigravity_config=ag_config)
+            projections = {item["platform"]: item for item in listed["skills"][0]["projections"]}
+            self.assertEqual(projections["codex"]["state"], "OK")
+            self.assertEqual(projections["antigravity"]["state"], "INVALID_CONFIG")
+            self.assertEqual(projections["antigravity"]["config_state"], "INVALID_CONFIG")
+
+            result = expose_skill(
+                self.manifest,
+                "demo",
+                "antigravity",
+                apply=True,
+                antigravity_config=ag_config,
+            )
+            self.assertEqual(result["status"], "ERROR")
+            self.assertEqual(result["config_state"], "INVALID_CONFIG")
+            self.assertEqual(ag_config.read_bytes(), payload_bytes)
+
+    def test_antigravity_config_sync_serializes_concurrent_writers(self) -> None:
+        import concurrent.futures
+
+        ag_config = self.root / "gemini" / "config" / "skills.json"
+        ag_config.parent.mkdir(parents=True)
+        ag_config.write_text(json.dumps({"entries": []}), encoding="utf-8")
+
+        sources = [self.root / "skills" / f"skill-{idx}" for idx in range(6)]
+        for src in sources:
+            src.mkdir(parents=True)
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+            futures = [pool.submit(sync_antigravity_skills_config, ag_config, src.resolve()) for src in sources]
+            results = [fut.result() for fut in futures]
+
+        self.assertTrue(all(res == "UPDATED" for res in results))
+        saved = json.loads(ag_config.read_text(encoding="utf-8"))
+        self.assertEqual(len(saved["entries"]), 1)
+        self.assertEqual(saved["entries"][0]["include_only"], [f"skill-{idx}" for idx in range(6)])
+
+    def test_antigravity_config_env_override_validation_and_lazy_list(self) -> None:
+        with patch("os.environ", {**os.environ, "ANTIGRAVITY_SKILLS_CONFIG": "~/.gemini/config/skills.json"}):
+            resolved = default_antigravity_skills_config()
+            self.assertTrue(resolved.is_absolute())
+            self.assertEqual(resolved.name, "skills.json")
+
+        with patch("os.environ", {**os.environ, "ANTIGRAVITY_SKILLS_CONFIG": "relative/skills.json"}):
+            with self.assertRaisesRegex(ValueError, "absolute path"):
+                default_antigravity_skills_config()
+
+        with patch("os.environ", {**os.environ, "ANTIGRAVITY_SKILLS_CONFIG": "%UNSET_AG_VAR%/skills.json"}):
+            with self.assertRaisesRegex(ValueError, "unresolved environment variable"):
+                default_antigravity_skills_config()
+
+        self.create_valid_skill()
+        with patch("scripts.workspace.skill_lifecycle.Path.home", side_effect=RuntimeError("no home")):
+            codex_only = list_skills(self.manifest, platform="codex")
+        self.assertEqual(codex_only["status"], "PASS")
+        self.assertEqual(codex_only["skills"][0]["projections"][0]["platform"], "codex")
+
+    def test_antigravity_config_rejects_float_overflow_drive_relative_and_punctuated_env_vars(self) -> None:
+        self.create_valid_skill()
+        self._add_antigravity_exposure()
+        ag_config = self.root / "gemini" / "config" / "skills.json"
+        ag_config.parent.mkdir(parents=True)
+
+        for payload_bytes in (
+            b'{"entries": [], "overflow": 1e400}',
+            b'{"entries": [], "overflow": -1e400}',
+            b'{"entries": [{"path": "C:skills", "include_only": ["demo"]}]}',
+        ):
+            ag_config.write_bytes(payload_bytes)
+            result = expose_skill(
+                self.manifest,
+                "demo",
+                "antigravity",
+                apply=True,
+                antigravity_config=ag_config,
+            )
+            self.assertEqual(result["status"], "ERROR")
+            self.assertEqual(result["config_state"], "INVALID_CONFIG")
+            self.assertEqual(ag_config.read_bytes(), payload_bytes)
+
+        for bad_override in (
+            "D:/%UNSET-9283%/skills.json",
+            "D:/%UNSET(x86)%/skills.json",
+            "D:/${UNSET-VAR}/skills.json",
+        ):
+            with patch("os.environ", {**os.environ, "ANTIGRAVITY_SKILLS_CONFIG": bad_override}):
+                with self.assertRaisesRegex(ValueError, "unresolved environment variable"):
+                    default_antigravity_skills_config()
+
+    def test_antigravity_config_aborts_on_missing_to_invalid_concurrent_transition(self) -> None:
+        self.create_valid_skill()
+        ag_config = self.root / "gemini" / "config" / "skills.json"
+        calls = {"count": 0}
+
+        def transition_read(path: Path):
+            calls["count"] += 1
+            if calls["count"] == 1:
+                return None, "MISSING_CONFIG_FILE"
+            return None, "INVALID_CONFIG"
+
+        with patch("scripts.workspace.skill_lifecycle._read_antigravity_config_bytes", side_effect=transition_read):
+            with self.assertRaisesRegex(ValueError, "invalid JSON"):
+                sync_antigravity_skills_config(ag_config, self.skill_source.resolve())
+        self.assertFalse(ag_config.exists())
 
 
 if __name__ == "__main__":
