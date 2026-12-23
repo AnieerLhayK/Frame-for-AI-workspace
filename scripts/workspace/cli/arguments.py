@@ -241,7 +241,7 @@ def _add_tools(commands) -> None:
     )
     knowledge_validate.add_argument("--format", choices=("text", "json"), default="text")
     harness_check = knowledge_commands.add_parser("harness-check", help="Compare harness sources with reviewed snapshots.")
-    harness_check.add_argument("--baseline", required=True)
+    harness_check.add_argument("--baseline", help="Override the reviewed Workspace private baseline")
     harness_check.add_argument("--online", action="store_true")
     harness_check.add_argument("--format", choices=("text", "json"), default="text")
 

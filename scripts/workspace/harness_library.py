@@ -148,12 +148,28 @@ def check_sources(catalog: dict[str, Any], root: Path, baseline: Path, *, online
             "sources": rows, "baseline_modified": False}
 
 
+def active_baseline(root: Path) -> Path:
+    manifest = json.loads(_read_text(root / "workspace_manifest.yaml"))
+    roots = manifest.get("runtime_roots") if isinstance(manifest, dict) else None
+    private = roots.get("workspace_private") if isinstance(roots, dict) else None
+    if not isinstance(private, str) or not Path(private).is_absolute():
+        raise ValueError("Missing absolute workspace_private root")
+    library = (Path(private) / "harness-library").resolve()
+    version = _read_text(library / "current.txt").strip()
+    if not SOURCE_ID.fullmatch(version):
+        raise ValueError("Invalid harness baseline version")
+    target = (library / version).resolve()
+    if target.parent != library or not target.is_dir():
+        raise ValueError("Invalid harness baseline directory")
+    return target
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Compare reviewed harness source snapshots without modifying them.")
     parser.add_argument("action", choices=("check",))
     parser.add_argument("--root", type=Path, default=WORKSPACE_ROOT)
     parser.add_argument("--catalog", type=Path, default=WORKSPACE_ROOT / "WORKSPACE_ENGINEERING/methods/harness_profiles/sources.yaml")
-    parser.add_argument("--baseline", type=Path, required=True)
+    parser.add_argument("--baseline", type=Path)
     parser.add_argument("--online", action="store_true", help="Fetch only approved official HTTPS sources.")
     parser.add_argument("--format", choices=("text", "json"), default="text")
     args = parser.parse_args()
@@ -161,7 +177,8 @@ def main() -> int:
         catalog = yaml.safe_load(_read_text(args.catalog))
         if not isinstance(catalog, dict):
             raise ValueError("invalid harness source catalog")
-        payload = check_sources(catalog, args.root, args.baseline, online=args.online)
+        baseline = args.baseline or active_baseline(args.root)
+        payload = check_sources(catalog, args.root, baseline, online=args.online)
     except (OSError, UnicodeError, ValueError, yaml.YAMLError) as exc:
         payload = {"status": "ERROR", "message": str(exc), "baseline_modified": False}
     if args.format == "json":

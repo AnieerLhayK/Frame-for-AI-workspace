@@ -238,7 +238,9 @@ def validate_command(args: argparse.Namespace) -> list[str]:
 
 def knowledge_command(args: argparse.Namespace) -> list[str]:
     if args.action == "harness-check":
-        command = [sys.executable, "-m", "scripts.workspace.harness_library", "check", "--baseline", args.baseline]
+        command = [sys.executable, "-m", "scripts.workspace.harness_library", "check"]
+        if args.baseline:
+            command.extend(["--baseline", args.baseline])
         if args.online:
             command.append("--online")
         command.extend(["--format", args.format])

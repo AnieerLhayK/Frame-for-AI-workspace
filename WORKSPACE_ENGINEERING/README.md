@@ -38,6 +38,7 @@ every kind of experience. Fine-grained types and evidence levels belong in
 the document headers and knowledge index, not in a growing directory tree.
 
 - `methods/`: reusable methods, patterns, anti-patterns, harness profiles, and guidance (`methods/skill_engineering/` is the Skill-specific subdomain).
+  - [Software Development](methods/software_development/README.md) groups ai-workbench lessons and verification steps by symptom.
 - `proposals/`: bounded plans and evaluations that have not yet become stable reusable methods.
 - `evidence/`: observed or validated experience, including case studies, experiments, retrospectives, and reports.
 - `templates/`: reusable authoring structures. Runtime packet templates belong to the package that owns the runtime, not this knowledge layer.

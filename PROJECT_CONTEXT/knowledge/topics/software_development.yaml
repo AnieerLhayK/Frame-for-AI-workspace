@@ -1,0 +1,37 @@
+# Canonical knowledge topic.
+topics:
+  software_development:
+    title: Software development lessons from ai-workbench
+    aliases:
+    - software development
+    - 软件开发
+    - 软件开发经验库
+    - ai-workbench
+    - e-Chatter
+    - e-Diary
+    entries:
+    - path: WORKSPACE_ENGINEERING/methods/software_development/README.zh-CN.md
+      layer: workspace_engineering
+      purpose: Chinese symptom index and maintenance guide.
+    - path: WORKSPACE_ENGINEERING/methods/software_development/README.md
+      layer: workspace_engineering
+      purpose: English navigation for Chinese articles.
+    - path: WORKSPACE_ENGINEERING/methods/software_development/dependencies.md
+      layer: workspace_engineering
+      purpose: Dependency upgrades and isolation checks.
+    - path: WORKSPACE_ENGINEERING/methods/software_development/consistent_reads.md
+      layer: workspace_engineering
+      purpose: Concurrent saves, draft integrity and recovery.
+    - path: WORKSPACE_ENGINEERING/methods/software_development/processes.md
+      layer: workspace_engineering
+      purpose: Process identity and shutdown deadlines.
+    - path: WORKSPACE_ENGINEERING/methods/software_development/async_jobs.md
+      layer: workspace_engineering
+      purpose: Stale UI state, Qt completion and cleanup failures.
+    - path: WORKSPACE_ENGINEERING/methods/software_development/delivery.md
+      layer: workspace_engineering
+      purpose: Missing modules and shortcut icons in deployed copies.
+
+    - path: WORKSPACE_ENGINEERING/evidence/e_chatter_harness_isolation.md
+      layer: workspace_engineering
+      purpose: e-Chatter case study on preserving tool isolation across a Harness upgrade.

@@ -28,6 +28,7 @@ topic_files:
   skill_design: topics/skill_design.yaml
   skill_engineering_operations: topics/skill_engineering_operations.yaml
   skill_workflows: topics/skill_workflows.yaml
+  software_development: topics/software_development.yaml
   task_and_context_routing: topics/task_and_context_routing.yaml
   workspace_engineering: topics/workspace_engineering.yaml
   workspace_optimization_options: topics/workspace_optimization_options.yaml

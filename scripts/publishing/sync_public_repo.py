@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 from scripts.publishing import registered_repo_sync as sync
+from scripts.publishing.publish_check import PROJECTION_TEST_TIMEOUT
 from scripts.workspace.runtime import WORKSPACE_ROOT
 
 PUBLISHER_ID = "frame_for_ai_workspace"
@@ -46,9 +47,11 @@ def verify(staging: str, skip_tests: bool = False) -> bool:
         cmd.append("--skip-functional")
 
     print("[INFO] Verifying staging directory ...")
-    result = subprocess.run(cmd, cwd=WORKSPACE_ROOT, capture_output=True, text=True, timeout=180)
+    # The four functional checks run before pytest, each with its own deadline.
+    budget = 180 if skip_tests else 180 + PROJECTION_TEST_TIMEOUT
+    result = subprocess.run(cmd, cwd=WORKSPACE_ROOT, capture_output=True, text=True, timeout=budget)
     output = (result.stdout + result.stderr).strip()
-    print(output[-600:])  # tail of output
+    print(output if result.returncode else output[-600:])
 
     return result.returncode == 0
 

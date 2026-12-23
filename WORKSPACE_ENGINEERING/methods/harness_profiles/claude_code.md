@@ -2,8 +2,8 @@
 
 - Evidence level: External reference
 - Status: active
-- Updated: 2026-11-10
-- Note: Reference profile; it does not change DSH's default selection.
+- Updated: 2026-12-23
+- Note: Verify effective settings in each host.
 
 ## Workspace sources
 
@@ -20,6 +20,4 @@
 - [Claude Code settings and precedence](https://code.claude.com/docs/en/settings).
 - [Claude Code skills](https://code.claude.com/docs/en/skills).
 
-Use these links to investigate the host's current behavior. Settings, hooks and
-skills are host-specific; do not assume DSH reproduces their enforcement or
-loading order. Validate any adaptation against the selected DSH version.
+Check managed restrictions and project-local settings, including error handling for non-interactive runs. Account sync, MCP discovery and path filters can change which skills appear. Confirm Workspace authorization separately before use.

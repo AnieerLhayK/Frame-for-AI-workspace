@@ -6,10 +6,31 @@ import subprocess
 import sys
 import unittest
 
-from scripts.workspace.harness_library import capture_candidates, check_sources
+from scripts.workspace.harness_library import active_baseline, capture_candidates, check_sources
 
 
 class HarnessLibraryTests(unittest.TestCase):
+    def test_private_baseline_requires_explicit_version_under_library(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            library = root / 'private' / 'harness-library'
+            (library / 'v1').mkdir(parents=True)
+            for malformed in (None, [], {'runtime_roots': None}, {'runtime_roots': []}):
+                (root / 'workspace_manifest.yaml').write_text(json.dumps(malformed), encoding='utf8')
+                with self.assertRaises(ValueError):
+                    active_baseline(root)
+            (root / 'workspace_manifest.yaml').write_text(json.dumps({
+                'runtime_roots': {'workspace_private': str(root / 'private')}}), encoding='utf8')
+            pointer = library / 'current.txt'
+            with self.assertRaises(FileNotFoundError):
+                active_baseline(root)
+            for invalid in ('../private', '', 'missing'):
+                pointer.write_text(invalid, encoding='utf8')
+                with self.assertRaises(ValueError):
+                    active_baseline(root)
+            pointer.write_text('v1\n', encoding='utf8')
+            self.assertEqual(active_baseline(root), library / 'v1')
+
     def test_capture_keeps_candidate_unreviewed_and_preserves_sources(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

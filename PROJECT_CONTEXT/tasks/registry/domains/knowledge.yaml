@@ -1,4 +1,33 @@
 tasks:
+  harness_library_maintenance:
+    use_when:
+    - Maintaining Workspace harness profiles, source reviews, drift checks and private
+      snapshots.
+    use_when_zh:
+    - 维护 Workspace Harness 库、来源审阅、漂移检查与私有快照。
+    required:
+    - AGENTS.md
+    - WORKSPACE_ENGINEERING/methods/harness_profiles/README.md
+    - WORKSPACE_ENGINEERING/methods/harness_profiles/sources.yaml
+    - scripts/workspace/harness_library.py
+    optional:
+    - scripts/tests/workspace/test_harness_library.py
+    ignore:
+    - unrelated host runtime data
+    tool_profile: workspace_maintenance
+    ledger: true
+    write_scope:
+    - WORKSPACE_ENGINEERING/methods/harness_profiles/
+    - scripts/workspace/harness_library.py
+    - scripts/workspace/cli/arguments.py
+    - scripts/workspace/cli/commands.py
+    - scripts/tests/workspace/test_harness_library.py
+    - scripts/tests/workspace/test_workspace_cli.py
+    - ${DATA_ROOT}/workspace/private/harness-library/
+    validation:
+    - python -m unittest scripts.tests.workspace.test_harness_library scripts.tests.workspace.test_workspace_cli
+    - python -m scripts.workspace.workspace_cli knowledge validate
+    - git diff --check
   privacy_preset_acceptance:
     use_when:
     - Verifying the named Privacy preset on explicitly approved synthetic material

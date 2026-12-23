@@ -2,8 +2,8 @@
 
 - Evidence level: External reference
 - Status: active
-- Updated: 2026-11-10
-- Note: Reference profile; DSH loading and enforcement are not yet verified.
+- Updated: 2026-12-23
+- Note: Workspace conventions apply independently of other hosts.
 
 ## Workspace sources
 
@@ -21,6 +21,4 @@
 - [Custom instructions with AGENTS.md](https://learn.chatgpt.com/docs/agent-configuration/agents-md).
 - [OpenAI guidance on skill and instruction design](https://developers.openai.com/blog/rethinking-skills-and-prompts-for-gpt-6-astra).
 
-These references describe their own host. A DSH adaptation may reuse the
-workflow concepts but must test its own loading, tool and security behavior.
-In particular, a prompt, skill or host instruction is not a filesystem sandbox.
+The [Skills API guide](https://developers.openai.com/api/docs/guides/tools-skills.md) describes hosted and local shell execution. API examples do not register Workspace skills or confer tool permissions. Follow the current root instructions for private todos, TASK attribution and dev integration.

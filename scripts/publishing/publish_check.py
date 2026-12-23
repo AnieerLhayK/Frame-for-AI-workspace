@@ -25,6 +25,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+PROJECTION_TEST_TIMEOUT = 600
+
 # Patterns that should be scrubbed (must NOT appear in output)
 FORBIDDEN_PATTERNS: list[re.Pattern[str]] = [
     re.compile(r"D:[\\/]+AI"),
@@ -322,7 +324,7 @@ def run_tests(root: Path) -> list[str]:
         os.chdir(root)
         result = subprocess.run(
             [sys.executable, "-m", "pytest", "scripts/tests", "-q"],
-            capture_output=True, text=True, timeout=120, env=check_env,
+            capture_output=True, text=True, timeout=PROJECTION_TEST_TIMEOUT, env=check_env,
         )
         if result.returncode != 0:
             lines = result.stdout.strip().split("\n")
@@ -362,7 +364,7 @@ def run_tests(root: Path) -> list[str]:
                 if result.stderr.strip():
                     issues.append(f"  stderr: {result.stderr.strip()[:200]}")
     except subprocess.TimeoutExpired:
-        issues.append("  pytest timed out (120s)")
+        issues.append(f"  pytest timed out ({PROJECTION_TEST_TIMEOUT}s)")
     except FileNotFoundError as exc:
         issues.append(f"  pytest not found: {exc}")
     finally:

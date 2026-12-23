@@ -34,6 +34,7 @@
 扩张目录树。
 
 - `methods/`：可复用的方法、模式、反模式、Harness 画像与指导（`methods/skill_engineering/` 为技能专用子域）。
+  - [软件开发经验库](methods/software_development/README.zh-CN.md)按问题查找 ai-workbench 的开发经验与验证方法。
 - `proposals/`：尚未沉淀为稳定可复用方法的有限规划和评估。
 - `evidence/`：已观察或验证过的经验，包括案例、实验、复盘和报告。
 - `templates/`：可复用的编写结构。运行时数据包模板应放在其所属的包中，而不是放入本知识层。

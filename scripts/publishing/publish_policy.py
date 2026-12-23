@@ -112,6 +112,8 @@ EXCLUDED_PATHS = {
     "PROJECT_CONTEXT/tasks/registry/domains/vivado-experiments.yaml",
     "packages/agent-income",
     "PROJECT_CONTEXT/tasks/registry/domains/agent-income.yaml",
+    "packages/gui-creator",
+    "PROJECT_CONTEXT/tasks/registry/domains/gui-creator.yaml",
     # Local Desktop launchers and their private integration test are not
     # framework source; exporting the test without its shim breaks validation.
     "scripts/platform/dsh.cmd",

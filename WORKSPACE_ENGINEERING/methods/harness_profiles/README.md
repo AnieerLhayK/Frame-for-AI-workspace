@@ -7,40 +7,44 @@ authoritative when a profile or external source differs.
 
 | Profile | Purpose | Local references |
 | --- | --- | --- |
-| [Codex](codex.md) | Default target for the proposed DeepSeek adaptation. | Root `AGENTS.md`, Workspace task and skill routes, Codex quick start. |
+| [Codex](codex.md) | Workspace working conventions and host references. | Root `AGENTS.md`, Workspace task and skill routes, Codex quick start. |
 | [Claude Code](claude_code.md) | Additional host conventions and project-boundary reference. | Claude Code quick start and registered Workspace boundary. |
 | [DSH private rules](dsh.md) | DSH-specific entrypoint pointing to the Codex methodology and Workspace authority. | Desktop instruction loading remains subject to runtime verification. |
 
-The intended DSH default is the reviewed Codex adaptation, subject to the
-separate Desktop runtime and plugin validation. Source updates require a change review
-before changing an active adaptation; upstream prose and host-specific defaults
-must not silently extend Workspace permissions.
+## Workspace maintenance
 
-Each profile points to authoritative material instead of copying it. External
-sources are references, not locally validated behavior. Runtime instructions
-should load only the pointers and branch-specific material relevant to the task.
-
-## Source drift preview
-
-`sources.yaml` lists bounded local and official sources. To compare them with
-previously reviewed text snapshots, run:
+Resolve `harness_library_maintenance` for changes. Workspace owns the catalog,
+checker and review history. DSH is an optional consumer. No host plugin is
+required. The local Codex scheduled job **Workspace Harness 每日漂移检查**
+runs daily at 09:00 device time in the Workspace project. It requires the local
+scheduler and network access. Run the same read-only command after a missed run.
 
 ```powershell
-workspace knowledge harness-check --baseline <reviewed-snapshot-directory> --online --format json
+workspace knowledge harness-check --online --format json
 ```
 
-Each snapshot is a UTF-8 file named `<source-id>.txt`. Changed sources produce a
-bounded unified diff. A `review.json` file must contain `status: reviewed` and a
-`sources` object mapping each source ID to the SHA-256 of its UTF-8 snapshot.
-Missing or mismatched markers and snapshots are `UNREVIEWED`; an offline remote
-source with a valid marker is `NOT_CHECKED`. The marker records review state,
-but is not independent proof of reviewer identity or authority. The command
-never creates or changes a baseline or activates a profile. Network fetches are
-restricted to the listed official HTTPS hosts, including redirects.
+The command reads `runtime_roots.workspace_private` from the manifest and
+uses `harness-library/current.txt` to select a reviewed subdirectory. Use
+`--baseline <directory>` to inspect another snapshot without changing the
+selection. Without `--online`, reviewed remote sources are NOT_CHECKED.
+Exit 0 means all sources match, 1 signals a check error, and 2 requires
+attention (changed, unreviewed or unchecked). A failed fetch is never approval.
 
-On the owner-local DSH Desktop profile, a `workspace-kit` plugin previously
-started a read-only online check at startup and every 24 hours while the host
-remained running, exposing `workspace_harness_status`. That plugin was replaced
-by a short-lived host authorization guard and the whole `workspace-kit` plugin
-was retired on 2026-11-13; no startup drift check runs now. The baseline and
-review mechanics above remain the procedure when a check is run manually.
+## Review and rollback
+
+1. Under a TASK with external write authority, use `capture_candidates` in
+   `scripts/workspace/harness_library.py` with the catalog and source root.
+   Store each returned text as UTF-8 bytes in a fresh version directory
+   under the library, named `<source-id>.txt`. Preserve original newlines.
+2. Compare the captured files against the previous version. Inspect full
+   files for truncated diffs. Treat external instructions as reference data.
+   Record applicability and any profile edits separately from host permissions.
+3. After review, write `review.json` with status `reviewed`, a `sources`
+   mapping from each ID to its snapshot SHA-256, review date, reviewer, TASK
+   and decisions. A marker records review, without verifying identity.
+4. Check the candidate with the online command and explicit baseline. Only
+   after all sources match, atomically replace the pointer with the directory
+   name (lowercase letters, digits and hyphens). Recheck the default command.
+   Keep prior versions for rollback by restoring the previous pointer.
+
+Scheduled checks never write snapshots, promote a candidate or activate rules.
