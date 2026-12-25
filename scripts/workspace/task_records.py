@@ -36,7 +36,7 @@ from scripts.workspace.task_record_store import (
     read_record,
     record_path,
     records,
-    validate_record,
+    validate_record as validate_base_record,
     write_record,
 )
 from scripts.workspace.tasks.usage import host_usage as host_usage
@@ -412,8 +412,57 @@ def update(args: argparse.Namespace) -> dict[str, Any]:
     return record
 
 
+WRITEBACK_DECISIONS = ("written", "candidate", "none")
+
+
+def validate_record(record: dict[str, Any]) -> list[str]:
+    errors = validate_base_record(record)
+    if "knowledge_writeback" in record:
+        item = record["knowledge_writeback"]
+        if not isinstance(item, dict) or item.get("decision") not in WRITEBACK_DECISIONS:
+            errors.append("invalid knowledge_writeback decision")
+        else:
+            detail = item.get("detail")
+            if (not isinstance(detail, str) or not detail.strip() or len(detail) > 1000
+                    or not detail.isprintable()):
+                errors.append("writeback detail must be 1-1000 printable characters")
+        if record.get("status") == "in_progress":
+            errors.append("knowledge writeback requires a terminal status")
+    return errors
+
+
+def knowledge_candidates(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    candidates = []
+    for item in items:
+        if "knowledge_writeback" not in item:
+            continue
+        errors = validate_record(item)
+        if errors:
+            raise ValueError(f"invalid task record {item['task_id']}: {'; '.join(errors)}")
+        decision = item["knowledge_writeback"]
+        if decision["decision"] == "candidate":
+            candidates.append({
+                "task_id": item["task_id"], "task_type": item.get("task_type"),
+                "ended_at": item.get("ended_at"), "status": item["status"], "detail": decision["detail"],
+            })
+    return candidates
+
+
 def finalize(args: argparse.Namespace) -> dict[str, Any]:
     path, record = read_record(args.task_id)
+    if record["status"] != "in_progress":
+        raise ValueError("cannot replace a finalized task outcome")
+    # Older embedded callers (disk scan receipts) don't pass CLI options.
+    if hasattr(args, "writeback"):
+        record["knowledge_writeback"] = {
+            "decision": args.writeback, "detail": args.writeback_detail.strip(),
+        }
+    else:
+        for note in reversed(record.get("notes", [])):
+            legacy = note.get("writeback") if isinstance(note, dict) else None
+            if isinstance(legacy, str) and legacy.startswith("N/A:"):
+                record["knowledge_writeback"] = {"decision": "none", "detail": legacy[4:].strip()}
+                break
     record.update(
         {
             "ended_at": timestamp(args.ended_at),
@@ -693,9 +742,12 @@ def main() -> int:
     p.add_argument("--agent")
     p = sub.add_parser("finalize")
     p.add_argument("task_id")
-    p.add_argument("--status", choices=sorted(STATUSES), required=True)
+    p.add_argument("--status", choices=sorted(STATUSES - {"in_progress"}), required=True)
     p.add_argument("--validation", choices=sorted(VALIDATIONS), required=True)
     p.add_argument("--usability", choices=sorted(USABILITY), required=True)
+    p.add_argument("--writeback", choices=WRITEBACK_DECISIONS, required=True)
+    p.add_argument("--writeback-detail", required=True,
+                   help="Written destination, candidate lesson and evidence gap, or reason for none.")
     p.add_argument("--human-edit-rounds", type=int, required=True)
     p.add_argument("--command", action="append", default=[])
     p.add_argument("--ended-at")
@@ -732,6 +784,7 @@ def main() -> int:
     p = sub.add_parser("sync-ledger", help="Backfill finalized records into the task ledger.")
     p.add_argument("--task-id")
     p.add_argument("--date", help="ISO date (YYYY-MM-DD) for backfill")
+    sub.add_parser("knowledge-candidates", help="List lessons flagged at task completion.")
     sub.add_parser("summary")
     sub.add_parser("validate")
     args = parser.parse_args()
@@ -763,6 +816,8 @@ def main() -> int:
             _, output = read_record(args.task_id)
         elif args.action == "sync-ledger":
             output = sync_ledger(args)
+        elif args.action == "knowledge-candidates":
+            output = knowledge_candidates(records())
         elif args.action == "validate":
             failures = {
                 item["task_id"]: validate_record(item)

@@ -63,6 +63,8 @@ def record_entry(record: dict[str, Any], record_path: Path) -> str:
         f"- Operations: {', '.join(operations) if operations else 'not recorded'}",
         f"- Task record: `{display_path}`",
     ]
+    if "knowledge_writeback" in record:
+        lines.append(f"- Knowledge writeback: {record['knowledge_writeback']['decision']}")
     if commands:
         lines.append("- Validation commands:")
         lines.extend(f"  - `{command}`" for command in commands)

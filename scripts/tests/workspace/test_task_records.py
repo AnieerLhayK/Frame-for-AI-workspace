@@ -347,12 +347,16 @@ class TaskRecordsTests(unittest.TestCase):
                 "evidence": ["headless CLI returned exit code 0"],
             })
             self.assertFalse(task_records.validate_record(updated))
+            legacy_path, legacy_record = task_records.read_record(record["task_id"])
+            legacy_record["notes"].append({"writeback": "N/A: routine receipt"})
+            task_records.write_record(legacy_path, legacy_record)
             finalized = task_records.finalize(type("FinalizeArgs", (), {
                 "task_id": record["task_id"], "ended_at": "2026-11-12T00:01:00Z",
                 "status": "successful", "validation": "passed", "usability": "usable",
                 "human_edit_rounds": 0, "command": ["workspace workflow check demo"],
                 "tokens_actual": None, "currency_cost": None,
             })())
+            self.assertEqual(finalized["knowledge_writeback"], {"decision": "none", "detail": "routine receipt"})
             self.assertEqual(finalized["validation"]["commands"], [
                 "git status --short --branch", "workspace workflow check demo",
             ])
@@ -884,6 +888,30 @@ class TaskRecordsTests(unittest.TestCase):
         self.assertEqual(usage["status"], "unavailable")
         self.assertEqual(usage["reason"], "usage_task_id_mismatch")
 
+    def test_cli_requires_writeback_and_detail(self):
+        base = ["records", "finalize", "TASK-20260716-001", "--status", "failed",
+                "--validation", "failed", "--usability", "limited", "--human-edit-rounds", "0"]
+        for extra in ([], ["--writeback", "candidate"]):
+            with patch.object(sys, "argv", base + extra), patch("sys.stderr", io.StringIO()), self.assertRaises(SystemExit):
+                task_records.main()
+
+    def test_writeback_validation_and_candidate_filter(self):
+        item = task_records.initial_record(
+            "TASK-20260716-001", task_type="task_outcome_records",
+            started_at="2026-07-16T00:00:00Z", tokens_estimated=0, operations=["workspace_write"])
+        item.update(status="failed", ended_at="2026-07-16T00:10:00Z")
+        self.assertFalse(task_records.validate_record(item))
+        self.assertEqual(task_records.knowledge_candidates([item]), [])
+        for decision in ("written", "candidate", "none"):
+            item["knowledge_writeback"] = {"decision": decision, "detail": "test observation"}
+            self.assertFalse(task_records.validate_record(item))
+            self.assertEqual(len(task_records.knowledge_candidates([item])), int(decision == "candidate"))
+        for detail in (" ", "two\nlines", "x" * 1001, None):
+            item["knowledge_writeback"]["detail"] = detail
+            self.assertTrue(task_records.validate_record(item))
+            with self.assertRaisesRegex(ValueError, item["task_id"]):
+                task_records.knowledge_candidates([item])
+
     def test_finalize_syncs_one_idempotent_ledger_entry(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -917,12 +945,22 @@ class TaskRecordsTests(unittest.TestCase):
                     },
                 )()
 
+                args.writeback = "candidate"
+                args.writeback_detail = "   "
+                with self.assertRaises(ValueError):
+                    task_records.finalize(args)
+                args.writeback_detail = "Check retry behavior across environments"
                 task_records.finalize(args)
+                self.assertEqual(task_records.knowledge_candidates(task_records.records())[0]["detail"],
+                                 args.writeback_detail)
+                with self.assertRaises(ValueError):
+                    task_records.finalize(args)
                 task_records.sync_ledger(type("Args", (), {"task_id": None, "date": "2026-07-16"})())
 
             ledger = ledger_root / "2026" / "07" / "16.md"
             content = ledger.read_text(encoding="utf-8")
             self.assertEqual(content.count("### TASK-20260716-001"), 1)
+            self.assertIn("Knowledge writeback: candidate", content)
             self.assertIn("automatic task-outcome record synchronization", content)
 
 
