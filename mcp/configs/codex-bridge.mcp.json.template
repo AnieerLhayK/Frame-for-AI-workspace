@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "codex-bridge": {
+      "command": "python",
+      "args": ["-X", "utf8", "-m", "scripts.mcp.codex_bridge.server", "--caller-agent", "auto"]
+    }
+  }
+}

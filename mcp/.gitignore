@@ -1,0 +1,6 @@
+# Local MCP installs, runtime artifacts and generated machine configuration.
+# Reproducible configuration templates remain tracked.
+/servers/
+/downloads/
+/configs/installed-local.mcp.json
+/configs/wps-agent.mcp.json

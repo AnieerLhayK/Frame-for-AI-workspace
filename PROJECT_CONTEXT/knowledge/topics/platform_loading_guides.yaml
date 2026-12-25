@@ -11,7 +11,19 @@ topics:
     - 平台加载
     - skill 加载
     - Codex 技能加载
+    - Harness
+    - Antigravity
+    - 跨宿主能力对照
     entries:
+    - path: WORKSPACE_ENGINEERING/methods/harness_profiles/README.md
+      layer: workspace_engineering
+      purpose: Review snapshots, analyze source drift and record reviewed lessons.
+    - path: WORKSPACE_ENGINEERING/methods/harness_profiles/antigravity.md
+      layer: workspace_engineering
+      purpose: Inspect Antigravity rules, skills, MCP, permissions and delegation.
+    - path: WORKSPACE_ENGINEERING/methods/harness_profiles/matrix.md
+      layer: workspace_engineering
+      purpose: Compare host capabilities and select a local verification step.
     - path: USAGE_GUIDES/QUICK_START/codex.md
       layer: usage_guides
       purpose: Current Codex skill discovery and invocation guidance.
