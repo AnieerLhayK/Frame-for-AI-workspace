@@ -233,6 +233,8 @@ def _add_tools(commands) -> None:
 
     knowledge = commands.add_parser("knowledge", help="Inspect the bounded knowledge registry.")
     knowledge_commands = knowledge.add_subparsers(dest="action", required=True)
+    trigger = knowledge_commands.add_parser("trigger", help="Control deferred knowledge maintenance.")
+    trigger.add_argument("mode", choices=("on", "off", "status"))
     knowledge_list = knowledge_commands.add_parser("list", help="List knowledge topics.")
     knowledge_list.add_argument("--format", choices=("text", "json"), default="text")
     knowledge_validate = knowledge_commands.add_parser(

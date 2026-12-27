@@ -207,6 +207,12 @@ EXCLUDED_PATHS = {
     "scripts/tests/validation/test_validate_protocols_cli.py",
     "scripts/sync_report.ps1",
     "scripts/tests/reporting/test_report_status.py",
+    # Frame installs the standalone distribution for optional bridge entry points.
+    "packages/codex-agy-family",
+    "scripts/tests/test_codex_agy_family.py",
+    "scripts/tests/test_antigravity_inbox.py",
+    "scripts/tests/publishing/test_codex_agy_projection.py",
+    "scripts/publishing/sync_codex_agy_repo.py",
     "mcp/servers",
     "mcp/downloads",
     "publish-staging",

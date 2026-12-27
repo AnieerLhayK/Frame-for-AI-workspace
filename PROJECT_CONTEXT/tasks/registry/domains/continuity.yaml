@@ -782,7 +782,8 @@ tasks:
     - PROJECT_CONTEXT/tasks/records/schema.json
     - PROJECT_CONTEXT/tasks/ledger/README.md
     - scripts/workspace/task_records.py
-    - scripts/workspace/task_records.py
+    - scripts/workspace/cli/arguments.py
+    - scripts/workspace/cli/commands.py
     - scripts/workspace/resolve_task_context.py
     - scripts/workspace/task_ledger.py
     - scripts/workspace/workflow_check.py
@@ -799,6 +800,7 @@ tasks:
     - relevant governance implementation for task_outcome_records in scripts/workspace/governance/actors.py,
       scripts/workspace/governance/delivery.py, scripts/workspace/governance/audit.py.
     - scripts/workspace/tasks/usage.py
+    - scripts/workspace/tasks/knowledge_trigger.py
     - scripts/workspace/workspace_summary.py
     - scripts/tests/workspace/test_workspace_summary.py
     - PROJECT_CONTEXT/tasks/registry/index.yaml
@@ -810,6 +812,7 @@ tasks:
     ledger: true
     write_scope:
     - scripts/workspace/tasks/usage.py
+    - scripts/workspace/tasks/knowledge_trigger.py
     - PROJECT_CONTEXT/tasks/records/
     - PROJECT_CONTEXT/tasks/ledger/
     - PROJECT_CONTEXT/tasks/registry/index.yaml
@@ -821,9 +824,9 @@ tasks:
     - ARCHITECTURE.md
     - scripts/publishing/publish_public.py
     - scripts/workspace/resolve_task_context.py
-    - scripts/workspace/resolve_task_context.py
     - scripts/workspace/task_records.py
-    - scripts/workspace/task_records.py
+    - scripts/workspace/cli/arguments.py
+    - scripts/workspace/cli/commands.py
     - scripts/workspace/task_ledger.py
     - scripts/workspace/workflow_check.py
     - scripts/workspace/verify_change_scope.py

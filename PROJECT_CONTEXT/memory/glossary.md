@@ -1,5 +1,15 @@
 # Glossary
 
+## project write grant
+
+A local operator's permission for the standalone bridge to apply scoped changes
+to one named project. It grants no authority over desktop conversations.
+
+## desktop conversation grant
+
+Permission to send messages to one identified local conversation. The receiving
+client controls the actions it takes. This permission does not grant project writes.
+
 ## todo board
 
 The current collection of work that remains to be done, is waiting for a

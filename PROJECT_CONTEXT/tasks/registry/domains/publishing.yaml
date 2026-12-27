@@ -1,5 +1,46 @@
 # Canonical task definitions for the PROJECT_CONTEXT task domain.
 tasks:
+  codex_agy_public_projection:
+    use_when:
+    - Maintaining the Codex AGY Family bridge, adapters and registered public projection.
+    use_when_zh:
+    - 维护 Codex AGY Family 桥接器、适配器及公开投影。
+    required:
+    - shared/governance/agent_governance.yaml
+    - scripts/publishing/registered_repo_sync.py
+    - scripts/mcp/codex_agy_family/server.py
+    optional: []
+    ignore:
+    - real conversations and credentials
+    tool_profile: platform_maintenance
+    ledger: true
+    budget:
+      required_warn_tokens: 24000
+      expanded_warn_tokens: 28000
+    write_scope:
+    - packages/codex-agy-family/**
+    - scripts/mcp/codex_agy_family/**
+    - scripts/mcp/antigravity_inbox/**
+    - scripts/mcp/codex_bridge/backend_exec.py
+    - scripts/tests/test_codex_agy_family.py
+    - scripts/tests/test_antigravity_inbox.py
+    - scripts/tests/workspace/test_merge_safety.py
+    - scripts/tests/workspace/test_task_records.py
+    - scripts/publishing/sync_codex_agy_repo.py
+    - scripts/tests/publishing/test_codex_agy_projection.py
+    - scripts/publishing/publish_policy.py
+    - scripts/publishing/public_workspace_renderer.py
+    - scripts/publishing/readme_templates/frame/**
+    - shared/governance/agent_governance.yaml
+    - PROJECT_CONTEXT/memory/glossary.md
+    - PROJECT_CONTEXT/memory/decisions.md
+    - PROJECT_CONTEXT/tasks/records/**
+    - PROJECT_CONTEXT/tasks/ledger/**
+    - PROJECT_CONTEXT/tasks/review_receipts/**
+    validation:
+    - python -m pytest -q scripts/tests/test_codex_agy_family.py scripts/tests/test_antigravity_inbox.py scripts/tests/publishing/test_codex_agy_projection.py
+    - python -m pytest -q packages/codex-agy-family/tests
+    - git diff --check
   e_chatter_stable_distribution:
     use_when:
     - Preparing independent e-Chatter source snapshots, local candidate bundles and manual stable promotion from ai-workbench to character-system.

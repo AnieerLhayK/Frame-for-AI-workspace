@@ -429,7 +429,11 @@ tasks:
     write_scope:
     - scripts/mcp/__init__.py
     - scripts/mcp/codex_bridge/**
+    - scripts/mcp/antigravity_inbox/**
+    - scripts/mcp/codex_agy_family/**
     - scripts/tests/test_codex_bridge.py
+    - scripts/tests/test_antigravity_inbox.py
+    - scripts/tests/test_codex_agy_family.py
     - mcp/configs/codex-bridge.mcp.json.template
     - .agents/mcp_config.json
     - AGENTS.md

@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import re
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -21,6 +22,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from scripts.workspace import task_record_store as record_store
+from scripts.workspace.tasks import knowledge_trigger
 from scripts.workspace.project_context import PRIVATE_STORAGE_ACTIVE
 from scripts.workspace.runtime import WORKSPACE_ROOT as ROOT
 from scripts.workspace.task_record_store import (
@@ -452,6 +454,8 @@ def finalize(args: argparse.Namespace) -> dict[str, Any]:
     path, record = read_record(args.task_id)
     if record["status"] != "in_progress":
         raise ValueError("cannot replace a finalized task outcome")
+    if getattr(args, "critical_event", False):
+        record["critical_event"] = True
     # Older embedded callers (disk scan receipts) don't pass CLI options.
     if hasattr(args, "writeback"):
         record["knowledge_writeback"] = {
@@ -508,6 +512,7 @@ def finalize(args: argparse.Namespace) -> dict[str, Any]:
     from scripts.workspace.task_ledger import upsert_task_record
 
     upsert_task_record(path, record)
+    knowledge_trigger.on_task(record_store.RECORD_ROOT, record)
     return record
 
 
@@ -745,6 +750,7 @@ def main() -> int:
     p.add_argument("--status", choices=sorted(STATUSES - {"in_progress"}), required=True)
     p.add_argument("--validation", choices=sorted(VALIDATIONS), required=True)
     p.add_argument("--usability", choices=sorted(USABILITY), required=True)
+    p.add_argument("--critical-event", action="store_true", help="Flag a major incident or architecture change.")
     p.add_argument("--writeback", choices=WRITEBACK_DECISIONS, required=True)
     p.add_argument("--writeback-detail", required=True,
                    help="Written destination, candidate lesson and evidence gap, or reason for none.")
@@ -784,6 +790,12 @@ def main() -> int:
     p = sub.add_parser("sync-ledger", help="Backfill finalized records into the task ledger.")
     p.add_argument("--task-id")
     p.add_argument("--date", help="ISO date (YYYY-MM-DD) for backfill")
+    sub.add_parser("trigger").add_argument("mode", choices=("on", "off", "status"))
+    p = sub.add_parser("knowledge-resolve", help="Record one review result for a claimed TASK.")
+    p.add_argument("task_id")
+    p.add_argument("--owner", required=True, help="Active maintenance TASK id")
+    p.add_argument("--outcome", choices=knowledge_trigger.OUTCOMES, required=True)
+    p.add_argument("--detail", required=True)
     sub.add_parser("knowledge-candidates", help="List lessons flagged at task completion.")
     sub.add_parser("summary")
     sub.add_parser("validate")
@@ -791,6 +803,9 @@ def main() -> int:
     try:
         if args.action == "start":
             output = start(args)
+            review = knowledge_trigger.on_task(record_store.RECORD_ROOT, output, starting=True)
+            if review:
+                output["knowledge_review"] = review
         elif args.action == "external-start":
             output = external_start(args)
         elif args.action == "init":
@@ -816,8 +831,14 @@ def main() -> int:
             _, output = read_record(args.task_id)
         elif args.action == "sync-ledger":
             output = sync_ledger(args)
+        elif args.action == "trigger":
+            output = knowledge_trigger.control(record_store.RECORD_ROOT, args.mode)
         elif args.action == "knowledge-candidates":
-            output = knowledge_candidates(records())
+            output = knowledge_trigger.annotate(record_store.RECORD_ROOT, knowledge_candidates(records()))
+        elif args.action == "knowledge-resolve":
+            active_registration(args.owner, "workspace_write")
+            output = knowledge_trigger.resolve(record_store.RECORD_ROOT, args.task_id, args.owner,
+                                               args.outcome, args.detail)
         elif args.action == "validate":
             failures = {
                 item["task_id"]: validate_record(item)
@@ -844,7 +865,7 @@ def main() -> int:
             }
         print(json.dumps(output, ensure_ascii=False, indent=2))
         return 0
-    except (ValueError, OSError, json.JSONDecodeError) as error:
+    except (ValueError, OSError, sqlite3.Error) as error:
         print(f"task records: {error}", file=sys.stderr)
         return 2
 

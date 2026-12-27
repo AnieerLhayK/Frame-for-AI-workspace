@@ -1,5 +1,13 @@
 # Decisions
 
+## Separate Standalone Writes From Conversation Delivery
+
+- decision: Keep project writes and desktop conversation grants independent.
+- date: 2026-12-27, owner-approved Codex AGY Family specification.
+- reason: A receiving client may already have powers beyond the sender's project.
+- consequence: Standalone launches default to read-only, desktop delivery requires
+  named conversations, and Workspace implementation calls keep TASK enforcement.
+
 ## Keep Active Todos In The Private Workspace Store
 
 - decision: Maintain active todo items in `runtime_roots.workspace_private/todo`,

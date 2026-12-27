@@ -19,6 +19,156 @@ import yaml
 from scripts.workspace import task_ledger, task_records
 
 
+class TriggerTests(unittest.TestCase):
+    def setUp(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        # Trigger events must not depend on the publisher's partially populated
+        # Git index. Exercise actual baseline capture in a clean, isolated repo.
+        source = root / "source"
+        source.mkdir()
+        subprocess.run(["git", "init", "-q", "-b", "dev"], cwd=source, check=True)
+        subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                        "commit", "-q", "--allow-empty", "-m", "baseline"], cwd=source, check=True)
+        self.enterContext(patch.object(task_records, "ROOT", source))
+        self.enterContext(patch.object(task_record_store, "RECORD_ROOT", root))
+        self.enterContext(patch.object(task_ledger, "DESTINATION", root / "ledger"))
+
+    def cli(self, *args):
+        from scripts.workspace import workspace_cli
+        if not hasattr(self, "parser"):
+            self.parser = workspace_cli.build_parser()
+        command = self.parser.parse_args(args)
+        argv = workspace_cli.COMMANDS[command.command](command)
+        with patch.object(sys, "argv", argv[2:]), redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(task_records.main(), 0)
+            return json.loads(out.getvalue())
+
+    def trigger(self, *args):
+        return self.cli("knowledge", "trigger", *args)
+
+    def test_switch_persists(self):
+        self.assertTrue(self.trigger("status")["enabled"])
+        self.trigger("off")
+        self.assertFalse(self.trigger("status")["enabled"])
+        self.trigger("on")
+        self.assertTrue(self.trigger("status")["enabled"])
+
+
+    def start(self, route="task_outcome_records"):
+        return self.cli("records", "start", "--task-type", route, "--operation", "workspace_write",
+                        "--tokens-estimated", "1", "--owner-agent", "codex", "--owner-session", "test")
+
+    def finish(self, record, decision="candidate", *extra):
+        return self.cli("records", "finalize", record["task_id"], "--status", "successful",
+                        "--validation", "passed", "--usability", "usable", "--human-edit-rounds", "0",
+                        "--writeback", decision, "--writeback-detail", "Migration needs replication", *extra)
+
+    def test_five_candidates_freeze_a_batch_and_pause_skips_new_events(self):
+        for _ in range(4):
+            self.finish(self.seed())
+        self.assertEqual(self.trigger("on")["candidates"], 4)
+        self.assertFalse(self.trigger("status")["pending"])
+        self.finish(self.start())
+        batch = self.trigger("status")["pending"]
+        self.assertEqual(len(batch), 1)
+        self.trigger("off")
+        self.finish(self.start(), "candidate", "--critical-event")
+        self.assertEqual(self.trigger("on")["pending"], batch)
+        self.assertEqual(self.trigger("status")["candidates"], 0)
+        self.assertEqual(len(self.cli("records", "knowledge-candidates")), 6)
+
+    def seed(self, route="task_outcome_records"):
+        self.seq = getattr(self, "seq", 0) + 1
+        item = task_records.initial_record(
+            f"TASK-20260101-{self.seq:03}", task_type=route, started_at="2026-01-01T00:00:00Z",
+            tokens_estimated=1, operations=["workspace_write"])
+        task_records.create_record(task_records.record_path(item["task_id"], item["started_at"]), item)
+        return item
+
+    def test_twenty_engineering_tasks(self):
+        self.finish(self.seed("ai_workbench_development"), "none")
+        for _ in range(19):
+            self.finish(self.seed(), "none")
+        self.assertEqual(self.trigger("status")["engineering_tasks"], 19)
+        self.finish(self.seed("skill_metadata_update"), "none")
+        self.assertEqual(self.trigger("status")["pending"][0]["reason"], "engineering_tasks")
+
+    def test_critical(self):
+        task = self.finish(self.seed(), "none", "--critical-event")
+        self.assertTrue(task["critical_event"])
+        self.assertEqual(self.trigger("status")["pending"][0]["reason"], "critical_event")
+
+    def test_claim(self):
+        source = self.finish(self.seed(), "candidate", "--critical-event")
+        self.trigger("off")
+        self.assertNotIn("knowledge_review", self.start())
+        self.trigger("on")
+        self.assertNotIn("knowledge_review", self.start("ai_workbench_development"))
+        owner = self.start()
+        self.assertEqual(owner["knowledge_review"]["tasks"], [source["task_id"]])
+        self.assertNotIn("knowledge_review", self.start())
+        self.finish(owner, "none")
+        self.assertEqual(self.start()["knowledge_review"]["id"], source["task_id"])
+
+    def test_resolve(self):
+        outcomes = ["written", "covered", "waiting", "dismissed", "covered"]
+        ids = [self.finish(self.seed())["task_id"] for _ in outcomes]
+        owner = self.start()["task_id"]
+        for task, outcome in zip(ids, outcomes):
+            self.cli("records", "knowledge-resolve", task, "--owner", owner,
+                     "--outcome", outcome, "--detail", "Reviewed migration evidence")
+        with patch("sys.stderr", io.StringIO()) as err:
+            with patch.object(sys, "argv", ["records", "knowledge-resolve", ids[0], "--owner", owner,
+                                          "--outcome", "dismissed", "--detail", "Duplicate"]):
+                self.assertEqual(task_records.main(), 2)
+            self.assertIn("already processed", err.getvalue())
+        self.assertEqual(self.trigger("status")["pending"], [])
+        items = self.cli("records", "knowledge-candidates")
+        self.assertEqual({x["task_id"]: x["review"]["outcome"] for x in items}, dict(zip(ids, outcomes)))
+        self.assertEqual(self.trigger("status")["candidates"], 0)
+        self.assertNotIn("knowledge_review", self.start())
+
+    def test_storage_failure(self):
+        (task_record_store.RECORD_ROOT / "knowledge-trigger.sqlite3").mkdir()
+        with patch("sys.stderr", io.StringIO()) as err:
+            task = self.start()
+            self.finish(task)
+            self.assertEqual(self.cli("records", "show", task["task_id"])["status"], "successful")
+            self.assertIn("knowledge trigger", err.getvalue())
+
+    def test_pause_during_review(self):
+        tasks = [self.finish(self.seed())["task_id"] for _ in range(5)]
+        first = self.start()["task_id"]
+        self.cli("records", "knowledge-resolve", tasks[0], "--owner", first,
+                 "--outcome", "waiting", "--detail", "Await another migration")
+        self.trigger("off")
+        self.trigger("on")
+        self.assertEqual(self.start()["knowledge_review"]["tasks"], tasks[1:])
+
+    def test_recover_after_failed_release(self):
+        source = self.finish(self.seed(), "candidate", "--critical-event")
+        owner = self.start()
+        database = task_record_store.RECORD_ROOT / "knowledge-trigger.sqlite3"
+        backup = database.with_suffix(".bak")
+        database.rename(backup)
+        database.mkdir()
+        with patch("sys.stderr", io.StringIO()):
+            self.finish(owner, "none")
+        database.rmdir()
+        backup.rename(database)
+        self.assertEqual(self.start()["knowledge_review"]["tasks"], [source["task_id"]])
+
+    def test_read_during_write(self):
+        import sqlite3
+        from contextlib import closing
+
+        self.trigger("off")
+        self.finish(self.seed())
+        with closing(sqlite3.connect(task_record_store.RECORD_ROOT / "knowledge-trigger.sqlite3")) as writer:
+            writer.execute("BEGIN IMMEDIATE")
+            self.assertFalse(self.trigger("status")["enabled"])
+            self.assertEqual(len(self.cli("records", "knowledge-candidates")), 1)
+
 class TaskRecordsTests(unittest.TestCase):
     def test_failed_receipt_replace_preserves_existing_receipt(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -56,7 +206,8 @@ class TaskRecordsTests(unittest.TestCase):
             (package / "__init__.py").write_text("", encoding="utf-8")
             source = Path(task_records.__file__).parent
             (package / "tasks").mkdir()
-            shutil.copyfile(source / "tasks/usage.py", package / "tasks/usage.py")
+            for module in ("usage.py", "knowledge_trigger.py"):
+                shutil.copyfile(source / "tasks" / module, package / "tasks" / module)
             for name in ("runtime.py", "project_context.py", "task_record_store.py", "task_records.py", "task_plans.py", "task_ledger.py"):
                 shutil.copyfile(source / name, package / name)
             (root / "workspace_manifest.yaml").write_text(json.dumps({

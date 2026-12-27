@@ -216,6 +216,7 @@ task_files:
   personal_language_behavior_bootstrap: domains/personal-language.yaml
   usage_guide_edit: domains/knowledge.yaml
   public_projection_synchronization: domains/publishing.yaml
+  codex_agy_public_projection: domains/publishing.yaml
   public_projection_publisher_update: domains/publishing.yaml
   character_system_public_integration: domains/publishing.yaml
   e_chatter_stable_distribution: domains/publishing.yaml

@@ -124,6 +124,8 @@ surface_classes:
       - scripts/validation/**
       - scripts/mcp/__init__.py
       - scripts/mcp/codex_bridge/**
+      - scripts/mcp/antigravity_inbox/**
+      - scripts/mcp/codex_agy_family/**
       - mcp/configs/codex-bridge.mcp.json.template
       - .agents/mcp_config.json
       - skills/internal/governance/far-repo-governor/**
@@ -194,6 +196,12 @@ surface_classes:
 # their publishers are narrower than general environment access. Any publisher
 # invocation must target one declared staging checkout and one declared remote.
 managed_platform_publishers:
+  codex_antigravity_mcp:
+    publisher_script: scripts/publishing/sync_codex_agy_repo.py
+    staging_path: ${DATA_ROOT}/codex/cache/staging/codex-antigravity-mcp
+    contract_file: packages/codex-agy-family/projection-contract.json
+    remote_urls:
+      - git@github.com:AnieerLhayK/codex-antigravity-mcp.git
   ai_workbench:
     publisher_script: scripts/publishing/sync_ai_workbench_repo.py
     staging_path: ${DATA_ROOT}/codex/cache/staging/ai-workbench-public
@@ -249,6 +257,8 @@ change_risk_policy:
     - scripts/workspace/runtime_logging.py
     - scripts/mcp/__init__.py
     - scripts/mcp/codex_bridge/**
+    - scripts/mcp/antigravity_inbox/**
+    - scripts/mcp/codex_agy_family/**
   confirmation_required_operations:
     - platform_projection_change
     - skill_delete_or_move

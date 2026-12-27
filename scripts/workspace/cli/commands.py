@@ -237,6 +237,8 @@ def validate_command(args: argparse.Namespace) -> list[str]:
 
 
 def knowledge_command(args: argparse.Namespace) -> list[str]:
+    if args.action == "trigger":
+        return [sys.executable, "-m", "scripts.workspace.task_records", "trigger", args.mode]
     if args.action == "harness-check":
         command = [sys.executable, "-m", "scripts.workspace.harness_library", "check"]
         if args.baseline:

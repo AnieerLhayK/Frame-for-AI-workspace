@@ -17,7 +17,12 @@ tracks three Workspace files and twenty official documents from OpenAI,
 Anthropic and Google. Profiles summarize references accessed on 2026-12-25.
 Fetch success confirms source availability only.
 
-## Inspect and audit
+## Check on demand
+
+Run a read-only check when evaluating a host upgrade, starting an adapter
+or investigating changes in instruction loading, skill discovery or
+permissions. These are manual decision points. No scheduled job or
+automatic host hook runs the check.
 
 ```powershell
 workspace knowledge harness-check --online --format json
@@ -32,8 +37,7 @@ is inferred for runs before journaling was introduced.
 
 Resolve harness_library_maintenance and start a TASK with workspace_write
 and external_write before recording an audit or changing a baseline. Bind
-$task to its actual ID. The local Codex daily 09:00 job is paused by owner
-choice. Its configured action is the same as this manual audit.
+$task to its actual ID. Run this audit when the findings need a history entry.
 
 ```powershell
 workspace knowledge harness-audit --task $task
