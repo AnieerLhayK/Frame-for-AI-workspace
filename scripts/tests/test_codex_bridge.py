@@ -6,6 +6,7 @@ import asyncio
 import subprocess
 import sys
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -427,6 +428,8 @@ def test_mcp_server_registers_both_tools(tmp_path: Path) -> None:
     tools = asyncio.run(mcp.list_tools())
     tool_names = {t.name for t in tools}
     assert tool_names == {"codex_discuss_and_review", "codex_implement"}
+    for tool in tools:
+        assert "ctx" not in tool.model_dump(by_alias=True)["inputSchema"]["properties"]
     assert mcp.instructions
     assert "codex_bridge_protocol.md" in mcp.instructions
     assert "quota_exhausted" in mcp.instructions
@@ -1412,6 +1415,26 @@ def test_launcher_identity_handles_case_and_python_shim(monkeypatch, tmp_path: P
             detect_caller()
 
 
+@pytest.mark.parametrize("tool,method,arguments", [
+    ("codex_discuss_and_review", "discuss_and_review", {"prompt": "review"}),
+    ("codex_implement", "implement", {
+        "record_id": "test", "worktree": "repo", "allowed_paths": ["file.py"],
+        "plan": "update", "acceptance_criteria": ["passes"],
+    }),
+])
+def test_sdk_dispatches_tools_with_injected_context(tool, method, arguments):
+    service = AsyncMock(spec=CodexBridgeService)
+    handler = getattr(service, method)
+    handler.return_value = {"status": "ok"}
+    result = asyncio.run(create_mcp_server(service).call_tool(tool, arguments))
+    payload = result[1] if isinstance(result, tuple) else result.structured_content
+    assert payload == {"status": "ok"}
+    handler.assert_awaited_once()
+    received = handler.await_args.kwargs
+    assert callable(received["progress_cb"])
+    assert all(received[key] == value for key, value in arguments.items())
+
+
 def test_review_default_timeout_aligned_with_mcp_client_window(tmp_path: Path) -> None:
     service = CodexBridgeService(
         caller_agent="antigravity-app",
@@ -1424,7 +1447,8 @@ def test_review_default_timeout_aligned_with_mcp_client_window(tmp_path: Path) -
     )
     mcp = create_mcp_server(service)
     tools = {t.name: t for t in asyncio.run(mcp.list_tools())}
-    review_timeout = tools["codex_discuss_and_review"].inputSchema["properties"]["timeout_sec"]["default"]
+    schema = tools["codex_discuss_and_review"].model_dump(by_alias=True)["inputSchema"]
+    review_timeout = schema["properties"]["timeout_sec"]["default"]
     assert review_timeout == 150
     assert "180s" in (mcp.instructions or "")
 

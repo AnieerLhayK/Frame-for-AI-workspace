@@ -10,7 +10,13 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from mcp.server.fastmcp import Context, FastMCP
+try:
+    from mcp.server.mcpserver import Context, MCPServer
+except ModuleNotFoundError as exc:
+    if exc.name != "mcp.server.mcpserver":
+        raise
+    from mcp.server.fastmcp import Context, FastMCP as MCPServer
+
 from scripts.mcp.codex_bridge.backend import ProgressCallback
 from scripts.mcp.codex_bridge.backend_exec import ExecJsonBackend
 from scripts.mcp.codex_bridge.governance_guard import WORKSPACE_ROOT, GovernanceGuard
@@ -63,9 +69,9 @@ def _resolve_manifest_runtime_dirs() -> tuple[Path, Path]:
     return state_dir, log_dir
 
 
-def create_mcp_server(service: CodexBridgeService) -> FastMCP:
-    """Create and configure the FastMCP server exposing the two bridge tools."""
-    mcp = FastMCP("codex-bridge", instructions=_BRIDGE_INSTRUCTIONS)
+def create_mcp_server(service: CodexBridgeService) -> MCPServer:
+    """Create the MCP server exposing the two bridge tools."""
+    mcp = MCPServer("codex-bridge", instructions=_BRIDGE_INSTRUCTIONS)
 
     @mcp.tool()
     async def codex_discuss_and_review(

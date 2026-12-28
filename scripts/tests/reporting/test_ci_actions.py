@@ -14,11 +14,22 @@ def test_workflow_contract():
                          Loader=yaml.BaseLoader)
     assert set(workflow["on"]) == {"push", "pull_request", "workflow_dispatch", "schedule"}
     jobs = workflow["jobs"]
+    assert jobs["mcp-upgrade"]["if"] == (
+        "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'"
+    )
+    summary = jobs["ci-summary"]["steps"][-1]["run"]
+    assert '"$GITHUB_EVENT_NAME" == schedule || "$GITHUB_EVENT_NAME" == workflow_dispatch' in summary
+    assert 'test "$PROBE" = success' in summary
     steps = {s["id"]: s for s in jobs["ci-plan"]["steps"] if "id" in s}
     assert steps["checkout"]["if"] == "github.event_name == 'push' && github.ref == 'refs/heads/main'"
     assert steps["lookup"]["if"] == "steps.checkout.outcome == 'success'"
     assert all(s["continue-on-error"] == "true" for s in steps.values())
     checks = jobs["checks"]
+    install = {s["name"]: s.get("if") for s in checks["steps"] if "name" in s}
+    assert install["Resolve compatible upgrades"] == jobs["mcp-upgrade"]["if"]
+    assert install["Install locked dependencies"] == (
+        "github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'"
+    )
     assert checks["strategy"]["fail-fast"] == "false"
     matrix = checks["strategy"]["matrix"]["include"]
     assert {row["check"] for row in matrix} == {

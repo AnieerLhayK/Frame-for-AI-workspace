@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "source_revision": "7eae46cd9666abae4cfff8fa82ed849c607d5805",
+  "source_revision": "89c7bcf341e30c14005752ba5e586ca222ae2d39",
   "publisher": "scripts/publishing/sync_public_repo.py",
   "generator": "scripts/publishing/publish_public.py"
 }
