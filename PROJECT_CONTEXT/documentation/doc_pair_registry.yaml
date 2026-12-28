@@ -88,3 +88,7 @@ pairs:
     companion: "packages/character-system/distribution/public-projection/templates/README.zh-CN.md"
     sync_level: "semantic"
     note: "Package-owned bilingual templates for the unified Chatty public projection."
+  - primary: "packages/codex-agy-family/README.md"
+    companion: "packages/codex-agy-family/README.zh-CN.md"
+    sync_level: "semantic"
+    note: "Bilingual setup and usage guide for Codex AGY Family."
