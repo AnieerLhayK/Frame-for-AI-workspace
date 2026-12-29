@@ -12,7 +12,7 @@ import argparse
 import os
 import sys
 
-from mcp.server.fastmcp import FastMCP
+from codex_agy_family.sdk import MCPServer
 from scripts.mcp.codex_agy_family import codex_queue
 from codex_agy_family.tools import create_mcp_server as create_tools
 from codex_agy_family.access import Access
@@ -31,7 +31,7 @@ ALLOWED_CALLER_AGENTS = (
     "antigravity-cli",
 )
 
-def create_mcp_server(service=None, **options) -> FastMCP:
+def create_mcp_server(service=None, **options) -> MCPServer:
     return create_tools(service, instructions=_BRIDGE_INSTRUCTIONS, **options)
 
 

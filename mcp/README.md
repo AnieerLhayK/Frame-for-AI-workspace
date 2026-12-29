@@ -3,9 +3,9 @@
 ## Optional Codex and Antigravity bridge
 
 Clone [Codex AGY Family](https://github.com/AnieerLhayK/codex-antigravity-mcp)
-and run the following in its reviewed checkout using the bridge environment.
+and check out the reviewed v0.1.3 release. In the bridge environment run
 
-    python -m pip install . "codex-antigravity-mcp==0.1.1"
+    python -m pip install .
 
 Use its client examples for standalone operation. The compatibility module
 scripts.mcp.codex_agy_family.server requires Workspace governance.

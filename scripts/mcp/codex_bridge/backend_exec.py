@@ -282,7 +282,11 @@ class ExecJsonBackend(CodexBackend):
             manifest.read_text(encoding="utf-8-sig")
         )["runtime_roots"]["staging"]
         try:
-            tmp_ctx = tempfile.TemporaryDirectory(prefix="codex-bridge-", dir=staging)
+            tmp_ctx = tempfile.TemporaryDirectory(
+                prefix="codex-bridge-",
+                dir=staging,
+                ignore_cleanup_errors=True,
+            )
         except OSError as exc:
             return TurnResult(
                 ok=False,
