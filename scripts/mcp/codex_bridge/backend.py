@@ -23,6 +23,7 @@ class TurnRequest:
     model: str | None = None
     timeout_sec: int = 300
     extra_config: dict[str, str] = field(default_factory=dict)
+    reasoning_effort: str | None = None
 
 
 @dataclass

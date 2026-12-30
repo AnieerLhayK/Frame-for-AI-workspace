@@ -5,7 +5,7 @@ tasks:
     use_when_zh:
     - 核对个人语言研究项目的资源状态引用，不处理语料或修改实现。
     required:
-    - PROJECT_CONTEXT/references/external_projects.yaml
+    - PROJECT_CONTEXT/references/external_projects/projects/personal-language-behavior.yaml
     - shared/governance/git_integration_policy.md
     tool_profile: platform_maintenance
     ledger: true
@@ -21,7 +21,7 @@ tasks:
     use_when_zh:
     - 初始化并登记已批准的个人语言行为研究准备项目。
     required:
-    - PROJECT_CONTEXT/references/external_projects.yaml
+    - PROJECT_CONTEXT/references/external_projects/projects/personal-language-behavior.yaml
     - shared/governance/git_integration_policy.md
     optional:
     - PROJECT_CONTEXT/documentation/doc_pair_registry.yaml
@@ -30,7 +30,7 @@ tasks:
     write_scope:
     - ${WORKSPACE_ROOT}/projects/personal_language_behavior/
     - ${DATA_ROOT}/workspace-governance/leases/personal-language-bootstrap.json
-    - PROJECT_CONTEXT/references/external_projects.yaml
+    - PROJECT_CONTEXT/references/external_projects/projects/personal-language-behavior.yaml
     - PROJECT_CONTEXT/tasks/records/**
     - PROJECT_CONTEXT/tasks/ledger/**
     validation:

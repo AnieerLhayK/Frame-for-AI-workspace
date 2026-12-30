@@ -55,7 +55,7 @@ try opening a new file under the actual service identity.
 Run startup and restart from two disposable working directories. Verify where
 the gateway writes and check that no package store or installer staging appears.
 Before quarantining old copies, check running process images and launcher
-references. See [the Hermes Windows incident](../evidence/hermes_windows_runtime_boundary.md).
+references. See the Hermes Windows incident.
 
 ### Claude Code Handoff Compatibility
 

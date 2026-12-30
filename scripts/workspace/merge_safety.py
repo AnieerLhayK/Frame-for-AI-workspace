@@ -83,17 +83,32 @@ def review_coverage(record_id: str, note: dict, source: str, target: str) -> dic
     record_path, private_record = read_record(record_id)
     from scripts.workspace import task_records
     if task_records.PRIVATE_STORAGE_ACTIVE and record_path.is_absolute() and not record_path.is_relative_to(ROOT):
-        from scripts.workspace.task_records import private_audit_artifact_hashes, private_record_snapshot, private_review_receipt, private_review_receipt_path
+        from scripts.workspace.task_records import (
+            private_audit_artifact_hashes,
+            private_record_snapshot,
+            private_review_receipt,
+            private_review_receipt_archive_path,
+            private_review_receipt_path,
+        )
         relative = private_review_receipt_path(record_id).relative_to(ROOT).as_posix()
         if source_tip != reviewed:
             if git("rev-list", "--parents", "-n", "1", source_tip).split() != [source_tip, reviewed]:
                 raise ValueError("review source changed; review and validate again")
             if git("diff", "--name-only", reviewed, source_tip).splitlines() != [relative]:
                 raise ValueError("changes after review are not a single receipt-only commit")
-        try:
-            receipt = json.loads(git("show", f"{source_tip}:{relative}"))
-        except (RuntimeError, json.JSONDecodeError) as error:
-            raise ValueError("private review receipt is missing or invalid") from error
+        receipt = None
+        candidates = [relative]
+        if source_tip == reviewed:
+            candidates.append(private_review_receipt_archive_path(record_id).relative_to(ROOT).as_posix())
+        last_error = None
+        for candidate in candidates:
+            try:
+                receipt = json.loads(git("show", f"{source_tip}:{candidate}"))
+                break
+            except (RuntimeError, json.JSONDecodeError) as error:
+                last_error = error
+        if receipt is None:
+            raise ValueError("private review receipt is missing or invalid") from last_error
         baseline = receipt.get("private_baseline_commit") if isinstance(receipt, dict) else None
         if not isinstance(baseline, str):
             raise ValueError("private review receipt is missing its committed baseline")

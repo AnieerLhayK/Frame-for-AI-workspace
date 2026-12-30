@@ -75,3 +75,74 @@ class ManifestPortabilityTests(unittest.TestCase):
         state = validator.State()
         validator.check_absolute_paths({"runtime_roots": {"mcp": "Z:/installed"}, "packages": [{"source_path": "Z:/source"}]}, state)
         self.assertEqual([item.message for item in state.warnings], ["absolute path field may need portability review: packages[0].source_path"])
+
+    def test_projection_catalog_drift_check_detects_divergence_and_passes_when_synced(self):
+        import json
+
+        catalog = {
+            "schema_version": "1.0.0",
+            "default_policy": "deny",
+            "platform_adapters": {
+                "codex": {
+                    "root_key": "codex",
+                    "id_template": "codex.{skill_id}",
+                    "name_template": "codex {skill_id}",
+                    "link_template": "{platform_root}/{skill_id}",
+                    "default_required": True,
+                },
+            },
+            "profiles": {"codex-only": {"platforms": ["codex"]}},
+            "excluded_skills": {},
+            "skills": {"alpha": {"profile": "codex-only"}},
+            "agents": [],
+        }
+        base_manifest = {
+            "workspace": {"source_of_truth": r"X:\work"},
+            "platform_roots": {"codex": r"X:\data\codex\skills"},
+            "skills": [{"id": "alpha", "source_path": "skills/internal/engineering/alpha"}],
+            "projections": [
+                {
+                    "id": "codex.alpha",
+                    "name": "codex alpha",
+                    "platform": "codex",
+                    "link_path": r"X:\data\codex\skills\alpha",
+                    "target_path": "skills/internal/engineering/alpha",
+                    "required": True,
+                }
+            ],
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            # Without workspace_projections.yaml: skips cleanly.
+            with patch.object(validator, "WORKSPACE_ROOT", root):
+                state = validator.State()
+                validator.check_projection_catalog_drift(base_manifest, state)
+                self.assertFalse(state.errors)
+                self.assertFalse(state.warnings)
+
+            (root / "workspace_projections.yaml").write_text(json.dumps(catalog), encoding="utf-8")
+
+            # Synced: 0 errors, 0 warnings.
+            with patch.object(validator, "WORKSPACE_ROOT", root):
+                state = validator.State()
+                validator.check_projection_catalog_drift(base_manifest, state)
+                self.assertFalse(state.errors)
+                self.assertFalse(state.warnings)
+
+            # Semantic drift: fails with clear --sync-manifest hint.
+            drifted = json.loads(json.dumps(base_manifest))
+            drifted["projections"][0]["name"] = "stale name"
+            with patch.object(validator, "WORKSPACE_ROOT", root):
+                state = validator.State()
+                validator.check_projection_catalog_drift(drifted, state)
+                self.assertTrue(state.errors)
+                self.assertTrue(any("--sync-manifest" in item.message for item in state.errors))
+
+            # Unnormalized separator: warns with --sync-manifest hint.
+            unnorm = json.loads(json.dumps(base_manifest))
+            unnorm["projections"][0]["link_path"] = r"X:\data\codex\skills\\alpha"
+            with patch.object(validator, "WORKSPACE_ROOT", root):
+                state = validator.State()
+                validator.check_projection_catalog_drift(unnorm, state)
+                self.assertFalse(state.errors)
+                self.assertTrue(any("--sync-manifest" in item.message for item in state.warnings))

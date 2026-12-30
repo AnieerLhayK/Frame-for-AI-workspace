@@ -241,10 +241,6 @@ class CodexBridgeService:
                         }
                         return final_resp
 
-                    extra_config: dict[str, str] = {}
-                    if reasoning_effort is not None:
-                        extra_config["model_reasoning_effort"] = f'"{reasoning_effort}"'
-
                     full_prompt = _build_review_prompt(
                         prompt=prompt,
                         review_kind=review_kind,
@@ -258,14 +254,15 @@ class CodexBridgeService:
                         session_id=session_id,
                         model=model,
                         timeout_sec=remaining_sec,
-                        extra_config=extra_config,
+                        reasoning_effort=reasoning_effort,
                     )
                     try:
                         res = await self.backend.run_turn(req, progress_cb=progress_cb)
                     except Exception as exc:
                         res = self._exception_turn_result(exc)
 
-                    if res.ok and res.session_id and res.session_verified:
+                    persisted = False
+                    if res.session_id and res.session_verified:
                         try:
                             await asyncio.to_thread(
                                 self.session_store.record_turn,
@@ -275,13 +272,19 @@ class CodexBridgeService:
                                 caller_agent=self.caller_agent,
                                 record_id=None,
                             )
+                            persisted = True
                         except (SessionStoreError, TimeoutError, OSError) as exc:
+                            returned_sid = (
+                                res.session_id
+                                if (res.session_id is not None and res.session_id == session_id)
+                                else None
+                            )
                             final_resp = {
                                 "ok": False,
                                 "status": "session_store_failed",
                                 "caller_agent": self.caller_agent,
                                 "mode": "read-only",
-                                "session_id": res.session_id,
+                                "session_id": returned_sid,
                                 "review": res.structured_output,
                                 "raw_text": res.raw_text,
                                 "schema_fallback": res.schema_fallback,
@@ -299,6 +302,12 @@ class CodexBridgeService:
                             }
                             return final_resp
 
+                    returned_sid = (
+                        res.session_id
+                        if persisted
+                        or (res.session_id is not None and res.session_id == session_id)
+                        else None
+                    )
                     review_status = (
                         "timed_out"
                         if res.timed_out
@@ -313,7 +322,7 @@ class CodexBridgeService:
                         "status": review_status,
                         "caller_agent": self.caller_agent,
                         "mode": "read-only",
-                        "session_id": res.session_id,
+                        "session_id": returned_sid,
                         "review": res.structured_output,
                         "raw_text": res.raw_text if (res.schema_fallback or not res.ok) else "",
                         "schema_fallback": res.schema_fallback,
@@ -508,10 +517,6 @@ class CodexBridgeService:
                                 }
                                 return final_resp
 
-                            extra_config: dict[str, str] = {}
-                            if reasoning_effort is not None:
-                                extra_config["model_reasoning_effort"] = f'"{reasoning_effort}"'
-
                             full_prompt = _build_implement_prompt(
                                 plan=plan,
                                 allowed_paths=preflight.normalized_allowed_paths,
@@ -527,7 +532,7 @@ class CodexBridgeService:
                                 session_id=session_id,
                                 model=model,
                                 timeout_sec=remaining_sec,
-                                extra_config=extra_config,
+                                reasoning_effort=reasoning_effort,
                             )
                             audit = None
                             audit_error: str | None = None
@@ -557,6 +562,7 @@ class CodexBridgeService:
                                 checks=checks,
                                 acceptance_criteria=acceptance_criteria,
                                 reasoning_effort=reasoning_effort,
+                                resumed_session_id=session_id,
                             )
                             return final_resp
                 finally:
@@ -613,8 +619,14 @@ class CodexBridgeService:
         audit: PostflightAudit | None, audit_error: str | None,
         record_id: str, checks: list[str] | None,
         acceptance_criteria: list[str], reasoning_effort: ReasoningEffort | None,
+        resumed_session_id: str | None = None,
     ) -> dict[str, Any]:
         """Report postflight failures before recording any successful session."""
+        unpersisted_sid = (
+            res.session_id
+            if (res.session_id is not None and res.session_id == resumed_session_id)
+            else None
+        )
         if audit is None:
             final_resp = {
                 "ok": False,
@@ -622,7 +634,7 @@ class CodexBridgeService:
                 "caller_agent": self.caller_agent,
                 "record_id": record_id,
                 "mode": "workspace-write",
-                "session_id": res.session_id,
+                "session_id": unpersisted_sid,
                 "error_kind": res.error_kind,
                 "retryable": False,
                 "error": f"Post-flight audit failed: {audit_error}",
@@ -644,7 +656,7 @@ class CodexBridgeService:
                 "caller_agent": self.caller_agent,
                 "record_id": record_id,
                 "mode": "workspace-write",
-                "session_id": res.session_id,
+                "session_id": unpersisted_sid,
                 "error_kind": res.error_kind,
                 "retryable": False,
                 "error": (
@@ -686,6 +698,7 @@ class CodexBridgeService:
             and set(checks or []).issubset({r["command"] for r in runs})
             and all(r["exit_code"] == 0 for r in runs)
         )
+        persisted = False
         if res.session_id and res.session_verified and preflight.worktree is not None:
             try:
                 await asyncio.to_thread(
@@ -696,6 +709,7 @@ class CodexBridgeService:
                     caller_agent=self.caller_agent,
                     record_id=record_id,
                 )
+                persisted = True
             except (SessionStoreError, TimeoutError, OSError) as exc:
                 final_resp = {
                     "ok": False,
@@ -703,7 +717,7 @@ class CodexBridgeService:
                     "caller_agent": self.caller_agent,
                     "record_id": record_id,
                     "mode": "workspace-write",
-                    "session_id": res.session_id,
+                    "session_id": unpersisted_sid,
                     "changed_files": audit.changed_files,
                     "governance_hits": audit.governance_hits,
                     "diff_stat": audit.diff_stat,
@@ -722,6 +736,7 @@ class CodexBridgeService:
                 }
                 return final_resp
 
+        returned_sid = res.session_id if persisted else unpersisted_sid
         final_status = (
             "timed_out"
             if res.timed_out
@@ -741,7 +756,7 @@ class CodexBridgeService:
             "caller_agent": self.caller_agent,
             "record_id": record_id,
             "mode": "workspace-write",
-            "session_id": res.session_id,
+            "session_id": returned_sid,
             "changed_files": audit.changed_files,
             "governance_hits": audit.governance_hits,
             "diff_stat": audit.diff_stat,

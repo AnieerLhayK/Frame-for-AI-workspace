@@ -519,8 +519,20 @@ def finalize(args: argparse.Namespace) -> dict[str, Any]:
 def ensure_audit_not_delivered(task_id: str, target: str) -> None:
     path, _ = read_record(task_id)
     if PRIVATE_STORAGE_ACTIVE and path.is_absolute() and not path.is_relative_to(ROOT):
-        relative = private_review_receipt_path(task_id).relative_to(ROOT).as_posix()
-        delivered = json.loads(git_text(["show", f"{target}:{relative}"]))
+        candidates = (
+            private_review_receipt_path(task_id).relative_to(ROOT).as_posix(),
+            private_review_receipt_archive_path(task_id).relative_to(ROOT).as_posix(),
+        )
+        delivered = None
+        last_error: Exception | None = None
+        for relative in candidates:
+            try:
+                delivered = json.loads(git_text(["show", f"{target}:{relative}"]))
+                break
+            except (RuntimeError, ValueError, json.JSONDecodeError) as error:
+                last_error = error
+        if delivered is None:
+            raise last_error or ValueError("delivered private review receipt is missing")
         if delivered.get("task_id") != task_id:
             raise ValueError("delivered private review receipt has the wrong task id")
         if delivered.get("audit_close") is True:
@@ -608,10 +620,47 @@ def private_review_receipt(task_id: str, note: dict[str, Any], record: dict[str,
             "audit_close": bool(note.get("audit_close"))}
 
 
+def review_receipt_period(task_id: str) -> str:
+    """Return the canonical YYYY-MM archive period derived from a TASK id."""
+    if not TASK_ID.fullmatch(task_id):
+        raise ValueError("invalid task id for review receipt")
+    return f"{task_id[5:9]}-{task_id[9:11]}"
+
+
 def private_review_receipt_path(task_id: str) -> Path:
     if not TASK_ID.fullmatch(task_id):
         raise ValueError("invalid task id for review receipt")
     return ROOT / "PROJECT_CONTEXT" / "tasks" / "review_receipts" / f"{task_id}.json"
+
+
+def private_review_receipt_archive_path(task_id: str) -> Path:
+    """Canonical period-archive path for a closed private review receipt."""
+    period = review_receipt_period(task_id)
+    return ROOT / "PROJECT_CONTEXT" / "tasks" / "review_receipts" / "archive" / period / f"{task_id}.json"
+
+
+def find_private_review_receipt(task_id: str) -> Path | None:
+    """Locate a review receipt in active storage first, then period archives."""
+    active = private_review_receipt_path(task_id)
+    if active.is_file():
+        return active
+    archived = private_review_receipt_archive_path(task_id)
+    if archived.is_file():
+        return archived
+    archive_root = ROOT / "PROJECT_CONTEXT" / "tasks" / "review_receipts" / "archive"
+    if archive_root.is_dir():
+        matches = sorted(archive_root.glob(f"*/{task_id}.json"))
+        if matches:
+            return matches[0]
+    return None
+
+
+def list_active_review_receipts() -> list[Path]:
+    """List only active (top-level, non-archived) private review receipts."""
+    receipt_root = ROOT / "PROJECT_CONTEXT" / "tasks" / "review_receipts"
+    if not receipt_root.is_dir():
+        return []
+    return sorted(p for p in receipt_root.glob("TASK-*.json") if p.is_file())
 
 
 def write_receipt_atomically(path: Path, content: str) -> None:

@@ -13,8 +13,8 @@
 
 These source files retain the existing publishing contract and generate root-level public documents:
 
-- [Beginner guide](QUICK_START/beginner_guide.md)
-- [Onboarding](QUICK_START/onboarding.md)
-- [Path mapping reference](QUICK_START/path_mapping_reference.md)
+- [Beginner guide](../BEGINNER_GUIDE.md)
+- [Onboarding](../ONBOARDING.md)
+- [Path mapping reference](../PATH_MAPPING_REFERENCE.md)
 
 `workspace_manifest.yaml` is the path and projection source of truth. Shared protocols live in `shared/`; current project state and task routing live in `PROJECT_CONTEXT/`.

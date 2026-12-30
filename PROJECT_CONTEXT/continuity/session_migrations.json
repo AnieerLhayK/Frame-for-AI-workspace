@@ -28,7 +28,7 @@
         "project_bucket": "D--AI-workspace",
         "observed_cwds": [
           "${WORKSPACE_ROOT}",
-          "d:\\AI\\workspace"
+          "${WORKSPACE_ROOT}"
         ],
         "subdirectory_bucket_found": false,
         "availability": "backup_only",

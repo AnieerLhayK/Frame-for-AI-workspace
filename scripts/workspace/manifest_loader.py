@@ -11,6 +11,13 @@ import json
 from pathlib import Path
 from typing import Any
 
+from scripts.workspace.local_config import (
+    LOCAL_CONFIG_FILENAME,
+    apply_local_config,
+    load_local_config,
+    validate_resolved_machine_paths,
+)
+
 
 def _read_object(path: Path) -> dict[str, Any]:
     try:
@@ -91,14 +98,31 @@ def _validate_skill_sources(
                 raise ValueError(f"skill {skill_id} required file is missing or empty: {relative}")
 
 
-def load_manifest(path: Path) -> dict[str, Any]:
-    """Load root manifest and aggregate catalog entries into ``skills``.
+def load_manifest(
+    path: Path,
+    *,
+    local_config_path: Path | None = None,
+    apply_local_overrides: bool = True,
+    require_resolved_paths: bool = False,
+) -> dict[str, Any]:
+    """Load root manifest, apply optional ``workspace.local.yaml``, and aggregate catalogs.
 
     Legacy manifests without ``skill_catalogs`` continue to return their root
     ``skills`` array unchanged, allowing consumers to migrate incrementally.
     """
     manifest = _read_object(path)
     root = path.resolve().parent
+    if apply_local_overrides:
+        override_path = local_config_path
+        if override_path is None:
+            candidate = root / LOCAL_CONFIG_FILENAME
+            if candidate.is_file():
+                override_path = candidate
+        if override_path is not None:
+            local_override = load_local_config(override_path, allow_placeholders=False)
+            manifest = apply_local_config(manifest, local_override)
+    if require_resolved_paths:
+        validate_resolved_machine_paths(manifest)
     catalog_roots = manifest.get("skill_catalogs")
     if catalog_roots is None:
         return manifest

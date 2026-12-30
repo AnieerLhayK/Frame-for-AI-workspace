@@ -570,11 +570,20 @@ def test_reasoning_effort_and_audit_log_recorded(monkeypatch, tmp_path: Path) ->
     fake_script = r"""
 import json, sys
 args = sys.argv[1:]
-assert 'model_reasoning_effort="high"' in " ".join(args), args
+assert "--effort" in args, args
+effort_val = args[args.index("--effort") + 1]
+assert "model_reasoning_effort" not in " ".join(args), args
+is_resume = len(args) >= 2 and args[1] == "resume"
 prompt = sys.stdin.read()
-assert prompt.startswith("[codex-bridge | read-only | debate]"), prompt[:80]
-print(json.dumps({"type": "thread.started", "thread_id": "sess-effort-1"}), flush=True)
-out = {"verdict": "approve", "summary": "effort ok", "findings": [], "open_questions": []}
+if not is_resume:
+    assert effort_val == "high", args
+    assert prompt.startswith("[codex-bridge | read-only | debate]"), prompt[:80]
+    sid = "sess-effort-1"
+else:
+    assert effort_val == "medium", args
+    sid = args[-2]
+print(json.dumps({"type": "thread.started", "thread_id": sid}), flush=True)
+out = {"verdict": "approve", "summary": f"effort={effort_val}", "findings": [], "open_questions": []}
 print(json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": json.dumps(out)}}), flush=True)
 print(json.dumps({"type": "turn.completed"}), flush=True)
 """
@@ -600,6 +609,20 @@ print(json.dumps({"type": "turn.completed"}), flush=True)
     )
     assert ok_res["ok"] is True
     assert ok_res["meta"]["reasoning_effort"] == "high"
+    assert ok_res["review"]["summary"] == "effort=high"
+
+    resume_res = asyncio.run(
+        service.discuss_and_review(
+            prompt="Check effort propagation on resume",
+            worktree=str(repo),
+            session_id="sess-effort-1",
+            review_kind="followup",
+            reasoning_effort="medium",
+        )
+    )
+    assert resume_res["ok"] is True
+    assert resume_res["meta"]["reasoning_effort"] == "medium"
+    assert resume_res["review"]["summary"] == "effort=medium"
 
     bad_res = asyncio.run(
         service.discuss_and_review(
@@ -612,13 +635,16 @@ print(json.dumps({"type": "turn.completed"}), flush=True)
     assert "Invalid reasoning_effort" in bad_res["error"]
 
     lines = [json.loads(line) for line in audit_path.read_text(encoding="utf-8").splitlines()]
-    assert len(lines) == 2
+    assert len(lines) == 3
     assert lines[0]["tool"] == "codex_discuss_and_review"
     assert lines[0]["reasoning_effort"] == "high"
     assert lines[0]["ok"] is True
     assert lines[0]["session_id"] == "sess-effort-1"
-    assert lines[1]["ok"] is False
-    assert lines[1]["reasoning_effort"] == "extreme"
+    assert lines[1]["reasoning_effort"] == "medium"
+    assert lines[1]["ok"] is True
+    assert lines[1]["resumed"] is True
+    assert lines[2]["ok"] is False
+    assert lines[2]["reasoning_effort"] == "extreme"
 
 
 def test_unwritable_staging_fails_fast(monkeypatch, tmp_path: Path) -> None:
@@ -1547,3 +1573,179 @@ def test_session_store_ttl_pruning(tmp_path: Path) -> None:
     )
     assert store.get("ro-stale") is None
     assert store.get("ro-new") is not None
+
+
+def test_timed_out_review_persists_verified_session_for_followup(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    _init_git_repo(repo)
+    store = SessionStore(tmp_path / "sessions.json")
+
+    fake_script = r"""
+import json, sys, time
+from pathlib import Path
+
+args = sys.argv[1:]
+is_resume = len(args) >= 2 and args[1] == "resume"
+sid = args[-2] if is_resume else "sess-timeout-ro-1"
+print(json.dumps({"type": "thread.started", "thread_id": sid}), flush=True)
+if not is_resume:
+    time.sleep(10)
+out = {
+    "verdict": "approve",
+    "summary": "Resumed after timeout",
+    "findings": [],
+    "open_questions": [],
+}
+msg = json.dumps(out)
+print(json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": msg}}), flush=True)
+print(json.dumps({"type": "turn.completed"}), flush=True)
+if "-o" in args:
+    Path(args[args.index("-o") + 1]).write_text(msg, encoding="utf-8")
+"""
+    service = CodexBridgeService(
+        caller_agent="antigravity-app",
+        backend=ExecJsonBackend(codex_bin=_create_fake_codex(tmp_path, fake_script)),
+        session_store=store,
+        guard=GovernanceGuard(
+            root=repo, task_checker=lambda *_: None, agent_checker=_allow_all_checker
+        ),
+        default_worktree=repo,
+    )
+
+    first = asyncio.run(
+        service.discuss_and_review(
+            prompt="Large review that times out after thread.started",
+            worktree=str(repo),
+            timeout_sec=1,
+        )
+    )
+    assert first["ok"] is False
+    assert first["status"] == "timed_out"
+    assert first["meta"]["timed_out"] is True
+    assert first["session_id"] == "sess-timeout-ro-1"
+    rec = store.get("sess-timeout-ro-1")
+    assert rec is not None
+    assert rec.mode == "read-only"
+
+    followup = asyncio.run(
+        service.discuss_and_review(
+            prompt="Continue from where you left off",
+            worktree=str(repo),
+            session_id="sess-timeout-ro-1",
+            review_kind="followup",
+            timeout_sec=15,
+        )
+    )
+    assert followup["ok"] is True
+    assert followup["status"] == "completed"
+    assert followup["session_id"] == "sess-timeout-ro-1"
+    assert followup["review"]["summary"] == "Resumed after timeout"
+
+
+def test_unverified_or_unpersisted_session_not_returned_as_resumable(tmp_path: Path) -> None:
+    from scripts.mcp.codex_bridge.backend import TurnResult
+    from scripts.mcp.codex_bridge.session_store import SessionStoreError
+
+    repo = tmp_path / "repo"
+    _init_git_repo(repo)
+    store = SessionStore(tmp_path / "sessions.json")
+
+    # Unverified session_id on a new turn must not be persisted or returned.
+    unverified_backend = AsyncMock()
+    unverified_backend.run_turn.return_value = TurnResult(
+        ok=False,
+        session_id="sess-unverified-1",
+        structured_output=None,
+        raw_text="",
+        exit_code=1,
+        error_message="failed before verification",
+        error_kind="process_error",
+        session_verified=False,
+    )
+    svc = CodexBridgeService(
+        caller_agent="antigravity-app",
+        backend=unverified_backend,
+        session_store=store,
+        guard=GovernanceGuard(
+            root=repo, task_checker=lambda *_: None, agent_checker=_allow_all_checker
+        ),
+        default_worktree=repo,
+    )
+    res_unverified = asyncio.run(
+        svc.discuss_and_review(prompt="Unverified failure", worktree=str(repo))
+    )
+    assert res_unverified["ok"] is False
+    assert res_unverified["session_id"] is None
+    assert store.get("sess-unverified-1") is None
+
+    # Failed session store persistence on a new turn must not return an untracked handle.
+    corrupt_state = tmp_path / "corrupt_sessions.json"
+    corrupt_state.write_text("{corrupt", encoding="utf-8")
+    verified_backend = AsyncMock()
+    verified_backend.run_turn.return_value = TurnResult(
+        ok=False,
+        session_id="sess-unpersisted-1",
+        structured_output=None,
+        raw_text="",
+        exit_code=-1,
+        timed_out=True,
+        error_message="timed out",
+        error_kind="timed_out",
+        session_verified=True,
+    )
+    corrupt_svc = CodexBridgeService(
+        caller_agent="antigravity-app",
+        backend=verified_backend,
+        session_store=SessionStore(corrupt_state),
+        guard=GovernanceGuard(
+            root=repo, task_checker=lambda *_: None, agent_checker=_allow_all_checker
+        ),
+        default_worktree=repo,
+    )
+    res_store_err = asyncio.run(
+        corrupt_svc.discuss_and_review(prompt="Store failure", worktree=str(repo))
+    )
+    assert res_store_err["ok"] is False
+    assert res_store_err["status"] == "session_store_failed"
+    assert res_store_err["session_id"] is None
+    with pytest.raises(SessionStoreError):
+        SessionStore(corrupt_state).get("sess-unpersisted-1")
+
+
+def test_build_command_uses_effort_flag_without_deprecated_config(tmp_path: Path) -> None:
+    from scripts.mcp.codex_bridge.backend import TurnRequest
+    from scripts.mcp.codex_bridge.codex_cli import build_command
+
+    last_msg = tmp_path / "last.txt"
+    req_new = TurnRequest(
+        prompt="hello",
+        worktree=tmp_path,
+        sandbox_mode="read-only",
+        reasoning_effort="high",
+    )
+    cmd_new = build_command(req_new, last_msg, codex_bin="codex")
+    assert "--effort" in cmd_new
+    assert cmd_new[cmd_new.index("--effort") + 1] == "high"
+    assert all("model_reasoning_effort" not in arg for arg in cmd_new)
+
+    req_resume = TurnRequest(
+        prompt="followup",
+        worktree=tmp_path,
+        sandbox_mode="workspace-write",
+        session_id="sess-123",
+        reasoning_effort="xhigh",
+    )
+    cmd_resume = build_command(req_resume, last_msg, codex_bin="codex")
+    assert cmd_resume[1:3] == ["exec", "resume"]
+    assert "--effort" in cmd_resume
+    assert cmd_resume[cmd_resume.index("--effort") + 1] == "xhigh"
+    assert all("model_reasoning_effort" not in arg for arg in cmd_resume)
+
+    req_bad = TurnRequest(
+        prompt="bad",
+        worktree=tmp_path,
+        sandbox_mode="read-only",
+        reasoning_effort="invalid-level",
+    )
+    with pytest.raises(ValueError, match="Invalid reasoning_effort"):
+        build_command(req_bad, last_msg, codex_bin="codex")

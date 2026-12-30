@@ -24,4 +24,4 @@ e-Chatter 只需要 Harness 的聊天能力。补丁升级可能保留原来的�
 
 ## 实际案例
 
-[e-Chatter 适配 Harness 0.3.0-rc.4](../../evidence/e_chatter_harness_isolation.md) 记录了三次检查，分别定位组件变更、工具接口变化和临时会话写盘边界。
+e-Chatter 适配 Harness 0.3.0-rc.4 记录了三次检查，分别定位组件变更、工具接口变化和临时会话写盘边界。

@@ -656,7 +656,10 @@ tasks:
     - USAGE_GUIDES/QUICK_START/beginner_guide.md
     - USAGE_GUIDES/QUICK_START/onboarding.md
     - USAGE_GUIDES/QUICK_START/path_mapping_reference.md
+    - .gitignore
     - workspace_manifest.yaml
+    - workspace_projections.yaml
+    - workspace.local.yaml.template
     - PROJECT_CONTEXT/
     - reports/
     - scripts/

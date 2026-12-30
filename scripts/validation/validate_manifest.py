@@ -20,6 +20,13 @@ from scripts.validation.manifest_contracts import State as State
 from scripts.validation.manifest_contracts import check_absolute_paths as check_absolute_paths
 from scripts.validation.manifest_contracts import check_required_fields as check_required_fields
 from scripts.workspace.manifest_loader import load_manifest as load_workspace_manifest
+from scripts.workspace.projection_compiler import (
+    DEFAULT_PROJECTION_CATALOG_FILENAME,
+    ProjectionCompileError,
+    compare_projection_sets,
+    compile_projections,
+    load_projection_catalog,
+)
 
 
 def load_manifest(state: State) -> dict[str, Any] | None:
@@ -424,6 +431,64 @@ def write_report(state: State, manifest: dict[str, Any] | None) -> None:
     REPORT_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def check_projection_catalog_drift(manifest: dict[str, Any], state: State) -> None:
+    """Verify 0 semantic drift between authoritative workspace_projections.yaml and manifest projections."""
+    catalog_path = WORKSPACE_ROOT / DEFAULT_PROJECTION_CATALOG_FILENAME
+    if not catalog_path.is_file():
+        state.add("INFO", f"declarative projection catalog not present; skipping drift check: {catalog_path.name}")
+        return
+    if not manifest.get("skill_catalogs") and not manifest.get("projections"):
+        state.add("INFO", "public template manifest has no active projections; skipping catalog drift check")
+        return
+
+    sync_hint = "Run: python -m scripts.workspace.projection_compiler --sync-manifest"
+    try:
+        catalog = load_projection_catalog(catalog_path)
+        plan = compile_projections(
+            skills=manifest.get("skills", []),
+            catalog=catalog,
+            platform_roots=manifest.get("platform_roots", {}),
+            source_of_truth=str(manifest.get("workspace", {}).get("source_of_truth", "")),
+            strict_skill_coverage=True,
+        )
+    except ProjectionCompileError as exc:
+        state.add(
+            "ERROR",
+            f"declarative projection catalog compilation failed: {exc}. Fix {catalog_path.name} and {sync_hint}",
+        )
+        return
+
+    compiled = plan.to_manifest_projections()
+    legacy = manifest.get("projections", [])
+    diff = compare_projection_sets(compiled, legacy, normalize_separators=True)
+    if not diff.is_equivalent:
+        details: list[str] = []
+        if diff.missing_ids:
+            details.append(f"missing_in_compiled={list(diff.missing_ids)}")
+        if diff.extra_ids:
+            details.append(f"missing_in_manifest={list(diff.extra_ids)}")
+        if diff.field_diffs:
+            details.append(f"field_diffs={list(diff.field_diffs[:5])}")
+        state.add(
+            "ERROR",
+            f"projection drift detected between {catalog_path.name} and workspace_manifest.yaml "
+            f"({'; '.join(details)}). {sync_hint}",
+        )
+        return
+
+    if diff.normalized_legacy_paths:
+        state.add(
+            "WARNING",
+            f"workspace_manifest.yaml contains {len(diff.normalized_legacy_paths)} unnormalized "
+            f"link_path separator(s). {sync_hint}",
+        )
+    else:
+        state.add(
+            "INFO",
+            f"projection catalog parity verified: {len(compiled)} projections match {catalog_path.name} with 0 semantic drift",
+        )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="Validate without writing the snapshot report.")
@@ -433,6 +498,7 @@ def main(argv: list[str] | None = None) -> int:
     if manifest is not None:
         check_required_fields(manifest, state)
         check_paths(manifest, state)
+        check_projection_catalog_drift(manifest, state)
         check_absolute_paths(manifest, state)
     if not args.check:
         write_report(state, manifest)

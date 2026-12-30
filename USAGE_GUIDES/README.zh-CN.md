@@ -13,8 +13,8 @@
 
 以下源文件沿用既有发布契约，生成仓库根目录的公开文档：
 
-- [初学者指南](QUICK_START/beginner_guide.md)
-- [入门配置](QUICK_START/onboarding.md)
-- [路径映射参考](QUICK_START/path_mapping_reference.md)
+- [初学者指南](../BEGINNER_GUIDE.md)
+- [入门配置](../ONBOARDING.md)
+- [路径映射参考](../PATH_MAPPING_REFERENCE.md)
 
 `workspace_manifest.yaml` 是路径和平台投影的事实来源；共享协议位于 `shared/`，当前状态和任务路由位于 `PROJECT_CONTEXT/`。

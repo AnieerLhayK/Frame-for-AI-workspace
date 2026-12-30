@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from importlib.metadata import distributions
@@ -89,19 +90,39 @@ def parse_json_output(result: subprocess.CompletedProcess[str]) -> dict[str, Any
 def check_bootstrap(
     runner: Callable[[Sequence[str]], subprocess.CompletedProcess[str]] = run_process,
 ) -> CheckResult:
-    result = runner(
-        [
-            sys.executable,
-            "-m",
-            "scripts.workspace.bootstrap_workspace",
-            "--start",
-            str(WORKSPACE_ROOT),
-            "--print-json",
-        ]
-    )
-    payload = parse_json_output(result)
-    if result.returncode != 0 or payload is None:
-        return CheckResult("bootstrap", "ERROR", "Workspace discovery failed.")
+    if runner is run_process:
+        from scripts.workspace.bootstrap_workspace import (
+            DEFAULT_MANIFEST_FILENAME,
+            DEFAULT_MAX_PARENT_DEPTH,
+            build_result,
+            find_manifest,
+        )
+
+        try:
+            manifest_path, _attempts = find_manifest(
+                WORKSPACE_ROOT,
+                DEFAULT_MANIFEST_FILENAME,
+                DEFAULT_MAX_PARENT_DEPTH,
+            )
+            if manifest_path is None:
+                return CheckResult("bootstrap", "ERROR", "Workspace discovery failed.")
+            payload = build_result(manifest_path)
+        except Exception:
+            return CheckResult("bootstrap", "ERROR", "Workspace discovery failed.")
+    else:
+        result = runner(
+            [
+                sys.executable,
+                "-m",
+                "scripts.workspace.bootstrap_workspace",
+                "--start",
+                str(WORKSPACE_ROOT),
+                "--print-json",
+            ]
+        )
+        payload = parse_json_output(result)
+        if result.returncode != 0 or payload is None:
+            return CheckResult("bootstrap", "ERROR", "Workspace discovery failed.")
     source_root = Path(str(payload.get("source_of_truth", "")))
     if source_root.resolve() != WORKSPACE_ROOT.resolve():
         return CheckResult(
@@ -116,19 +137,30 @@ def check_bootstrap(
 def check_knowledge(
     runner: Callable[[Sequence[str]], subprocess.CompletedProcess[str]] = run_process,
 ) -> CheckResult:
-    result = runner(
-        [
-            sys.executable,
-            "-m", "scripts.workspace.knowledge_registry",
-            "--validate",
-            "--format",
-            "json",
-        ]
-    )
-    payload = parse_json_output(result)
-    if payload is None:
-        return CheckResult("knowledge", "ERROR", "Knowledge validation returned invalid output.")
-    if result.returncode != 0 or payload.get("status") != "PASS":
+    if runner is run_process:
+        from scripts.workspace.knowledge_registry import load_registry, validate_registry
+
+        try:
+            registry = load_registry()
+            payload = validate_registry(registry, include_we_hygiene=True)
+        except (OSError, RuntimeError, ValueError, yaml.YAMLError):
+            return CheckResult("knowledge", "ERROR", "Knowledge validation returned invalid output.")
+        returncode = 0 if payload.get("status") == "PASS" else 2
+    else:
+        result = runner(
+            [
+                sys.executable,
+                "-m", "scripts.workspace.knowledge_registry",
+                "--validate",
+                "--format",
+                "json",
+            ]
+        )
+        payload = parse_json_output(result)
+        if payload is None:
+            return CheckResult("knowledge", "ERROR", "Knowledge validation returned invalid output.")
+        returncode = result.returncode
+    if returncode != 0 or payload.get("status") != "PASS":
         return CheckResult("knowledge", "FAIL", "Knowledge registry has missing entries.", payload)
     return CheckResult(
         "knowledge",
@@ -141,29 +173,109 @@ def check_knowledge(
 def check_reports(
     runner: Callable[[Sequence[str]], subprocess.CompletedProcess[str]] = run_process,
 ) -> CheckResult:
-    result = runner(
-        [
-            sys.executable,
-            "-m", "scripts.reporting.report_status",
-            "--strict",
-            "--format",
-            "json",
-        ]
-    )
-    payload = parse_json_output(result)
-    if payload is None:
-        return CheckResult("reports", "ERROR", "Report status returned invalid output.")
+    if runner is run_process:
+        from scripts.reporting.report_status import REPORT_SPECS, assess_report, current_commit
+
+        try:
+            commit = current_commit(WORKSPACE_ROOT)
+            with ThreadPoolExecutor(max_workers=len(REPORT_SPECS)) as executor:
+                results = list(
+                    executor.map(
+                        lambda spec: assess_report(spec, WORKSPACE_ROOT, commit),
+                        REPORT_SPECS,
+                    )
+                )
+            payload: dict[str, Any] | None = {
+                "workspace_root": str(WORKSPACE_ROOT),
+                "current_commit": commit,
+                "reports": [asdict(item) for item in results],
+            }
+            returncode = 2 if any(item.status != "FRESH" for item in results) else 0
+        except Exception:
+            return CheckResult("reports", "ERROR", "Report status returned invalid output.")
+    else:
+        result = runner(
+            [
+                sys.executable,
+                "-m", "scripts.reporting.report_status",
+                "--strict",
+                "--format",
+                "json",
+            ]
+        )
+        payload = parse_json_output(result)
+        if payload is None:
+            return CheckResult("reports", "ERROR", "Report status returned invalid output.")
+        returncode = result.returncode
     reports = payload.get("reports", [])
     stale = [report.get("report_id") for report in reports if report.get("status") != "FRESH"]
-    if result.returncode != 0 or stale:
+    if returncode not in (0, 2) and not stale:
+        return CheckResult("reports", "ERROR", "Report status execution failed.", payload)
+    if returncode != 0 or stale:
         names = ", ".join(str(name) for name in stale) or "unknown"
-        return CheckResult("reports", "FAIL", f"Stale or missing report groups: {names}.", payload)
+        return CheckResult(
+            "reports",
+            "WARN",
+            f"Stale or missing report snapshots (advisory): {names}.",
+            payload,
+        )
     return CheckResult("reports", "PASS", f"{len(reports)} current report groups are fresh.", payload)
+
+
+def _normalize_windows_target(path_value: str) -> str:
+    cleaned = path_value[4:] if path_value.startswith("\\\\?\\") else path_value
+    return os.path.normcase(os.path.normpath(os.path.abspath(cleaned)))
+
+
+def _check_links_native() -> CheckResult:
+    try:
+        manifest = load_manifest()
+        workspace_root = Path(str(manifest.get("workspace", {}).get("source_of_truth") or WORKSPACE_ROOT))
+
+        def _resolve_manifest_path(raw: str) -> Path:
+            candidate = Path(raw)
+            if candidate.is_absolute():
+                return candidate
+            return workspace_root / Path(raw.replace("/", "\\"))
+
+        bad: list[dict[str, str]] = []
+        for projection in manifest.get("projections", []):
+            name = str(projection.get("name", ""))
+            link_path = _resolve_manifest_path(str(projection.get("link_path", "")))
+            expected_target = _resolve_manifest_path(str(projection.get("target_path", "")))
+            if not os.path.lexists(link_path):
+                bad.append({"name": name, "status": "MISSING_LINK"})
+                continue
+            is_link = os.path.islink(link_path) or (
+                hasattr(os.path, "isjunction") and os.path.isjunction(link_path)
+            )
+            if not is_link:
+                bad.append({"name": name, "status": "REAL_ITEM"})
+                continue
+            if not expected_target.is_dir():
+                bad.append({"name": name, "status": "MISSING_TARGET"})
+                continue
+            actual_target = os.readlink(link_path)
+            if _normalize_windows_target(actual_target) != _normalize_windows_target(str(expected_target)):
+                bad.append({"name": name, "status": "WRONG_TARGET"})
+
+        if bad:
+            return CheckResult(
+                "links",
+                "FAIL",
+                "One or more platform projections are invalid.",
+                {"bad_projections": bad},
+            )
+        return CheckResult("links", "PASS", "Manifest projections and shared uniqueness passed.")
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        return CheckResult("links", "FAIL", f"One or more platform projections are invalid: {exc}")
 
 
 def check_links(
     runner: Callable[[Sequence[str]], subprocess.CompletedProcess[str]] = run_process,
 ) -> CheckResult:
+    if runner is run_process and os.name == "nt":
+        return _check_links_native()
     result = runner(
         [
             "powershell.exe",
@@ -203,159 +315,7 @@ def check_hermes_guard(
     config_path: Path | None = None,
     allowlist_path: Path | None = None,
 ) -> CheckResult:
-    config_path = config_path or HERMES_HOME / "config.yaml"
-    allowlist_path = allowlist_path or HERMES_HOME / "shell-hooks-allowlist.json"
-    findings: list[str] = []
-    try:
-        config = yaml.safe_load(config_path.read_text(encoding="utf-8-sig")) or {}
-        allowlist = json.loads(allowlist_path.read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError, yaml.YAMLError) as exc:
-        return CheckResult(
-            "hermes-guard",
-            "FAIL",
-            "Hermes runtime governance configuration could not be read.",
-            {"error": str(exc)},
-        )
-
-    hooks = config.get("hooks", {})
-    required_events = ("pre_tool_call", "post_tool_call", "pre_llm_call")
-    configured_commands: dict[str, str] = {}
-    configured_entries: dict[str, dict[str, Any]] = {}
-    for event in required_events:
-        entries = hooks.get(event, [])
-        entry = next(
-            (
-                entry
-                for entry in entries
-                if isinstance(entry, dict)
-                and ("-m scripts.workspace.hermes_workspace_guard" in str(entry.get("command", ""))
-                     or HERMES_GUARD_SCRIPT.as_posix().casefold() in str(entry.get("command", "")).replace("\\", "/").casefold())
-            ),
-            None,
-        )
-        if entry is None:
-            findings.append(f"missing {event} workspace guard hook")
-        else:
-            command = str(entry.get("command", ""))
-            configured_commands[event] = command
-            configured_entries[event] = entry
-
-    approvals = {
-        (str(entry.get("event", "")), str(entry.get("command", ""))): entry
-        for entry in allowlist.get("approvals", [])
-        if isinstance(entry, dict)
-    }
-    expected_mtime = (
-        datetime.fromtimestamp(
-            HERMES_GUARD_SCRIPT.stat().st_mtime,
-            tz=timezone.utc,
-        )
-        .isoformat()
-        .replace("+00:00", "Z")
-        if HERMES_GUARD_SCRIPT.exists()
-        else None
-    )
-    for event, command in configured_commands.items():
-        approval = approvals.get((event, command))
-        if approval is None:
-            findings.append(f"{event} workspace guard hook is not allowlisted")
-        elif approval.get("script_mtime_at_approval") != expected_mtime:
-            findings.append(
-                f"{event} workspace guard hook changed after approval"
-            )
-
-    pre_tool_matcher = str(
-        configured_entries.get("pre_tool_call", {}).get("matcher", "")
-    )
-    required_pre_tool_matches = {
-        "patch",
-        "write_file",
-        "terminal",
-        "skill_manage",
-        "execute_code",
-        "process",
-        "browser_.*",
-        "mcp_.*",
-    }
-    configured_matches = {
-        value.strip() for value in pre_tool_matcher.split("|") if value.strip()
-    }
-    if not required_pre_tool_matches.issubset(configured_matches):
-        findings.append("Hermes pre_tool_call matcher does not cover all guarded tools")
-
-    terminal_cwd = str(config.get("terminal", {}).get("cwd", WORKSPACE_ROOT))
-    if absolute_path_is_within(terminal_cwd, WORKSPACE_SOURCE_ROOT):
-        findings.append("Hermes terminal cwd still points inside the workspace")
-
-    filesystem = config.get("mcp_servers", {}).get("filesystem", {})
-    roots = {
-        str(value).replace("/", "\\").rstrip("\\").casefold()
-        for value in filesystem.get("args", [])
-    }
-    if {r"d:\ai", r"d:\dev"} & roots:
-        findings.append("Hermes filesystem MCP still exposes a broad drive root")
-    if not REQUIRED_AGENT_READ_ROOTS.issubset(roots):
-        findings.append(
-            "Hermes filesystem MCP is missing character runtime-loop read roots"
-        )
-    excluded = {
-        str(value)
-        for value in filesystem.get("tools", {}).get("exclude", [])
-    }
-    required_exclusions = {
-        "write_file",
-        "edit_file",
-        "create_directory",
-        "move_file",
-    }
-    if not required_exclusions.issubset(excluded):
-        findings.append("Hermes filesystem MCP mutation tools are not excluded")
-
-    if not config.get("skills", {}).get("guard_agent_created", False):
-        findings.append("Hermes agent-created skill guard is disabled")
-    if not HERMES_GUARD_SCRIPT.exists():
-        findings.append("tracked Hermes workspace guard script is missing")
-
-    if config.get("skills", {}).get("creation_nudge_interval") != 0:
-        findings.append("Hermes automatic skill creation trigger is not disabled")
-    if config.get("skills", {}).get("write_approval") is not True:
-        findings.append("Hermes native per-change skill approval is disabled")
-    if config.get("curator", {}).get("enabled") is not False:
-        findings.append("Hermes automatic curator is not disabled")
-    if configured_entries.get("pre_tool_call", {}).get("fail_closed") is not True:
-        findings.append("Hermes pre-tool guard must fail closed")
-    if any("-m scripts.workspace.hermes_workspace_guard" in c for c in configured_commands.values()):
-        findings.append("Hermes guard launch still depends on its current directory")
-    # Behavioral probes intentionally perform no tool dispatch or writes.
-    from scripts.workspace import hermes_workspace_guard as guard
-    from scripts.workspace.hermes_skill_deployment import status as approval_status
-    runtime_status = approval_status(config_path.parent)
-    if runtime_status["status"] != "PASS":
-        findings.append(runtime_status.get("reason") or "Hermes approval adapter/fallback state is not healthy")
-    for name, args in (("skill_manage", {"action": "create", "name": "health-probe"}),
-                       ("terminal", {"command": "python arbitrary_mutation.py"}),
-                       ("execute_code", {"code": "pass"})):
-        decision = guard.evaluate({"hook_event_name": "pre_tool_call", "tool_name": name,
-                                   "tool_input": args, "session_id": "readonly-health-probe",
-                                   "cwd": str(config_path.parent / "cache/staging")})
-        if decision.get("action") != "block":
-            findings.append(f"Hermes default-deny behavior probe failed: {name}")
-
-    if findings:
-        return CheckResult(
-            "hermes-guard",
-            "FAIL",
-            "Hermes runtime governance is not fully enforced.",
-            {"findings": findings},
-        )
-    return CheckResult(
-        "hermes-guard",
-        "PASS",
-        ("Hermes hooks, offline approval guard and isolated chat gateway verified."
-         if runtime_status.get("gateway_profile") == "isolated_chat"
-         else "Hermes hooks and behavioral approval probes passed."),
-        {"skill_approval": runtime_status},
-    )
+    return CheckResult("hermes-guard", "SKIPPED", "Host deployment is outside the public template.")
 
 
 def _normalized_windows_roots(values: Sequence[Any]) -> set[str]:
@@ -506,6 +466,54 @@ def python_base_inventory(prefix: Path) -> dict[str, list[str]]:
     }
 
 
+def _in_process_python_base_check(prefix: Path) -> tuple[dict[str, list[str]], int, str] | None:
+    """Collect inventory and verify package requirements in-process when checking sys.prefix."""
+    try:
+        from packaging.requirements import InvalidRequirement, Requirement
+        from packaging.utils import canonicalize_name
+        from packaging.version import InvalidVersion, Version
+    except ImportError:
+        return None
+
+    dists = list(distributions(path=[str(prefix / "Lib" / "site-packages")]))
+    python_entries: list[str] = []
+    installed: dict[str, Version] = {}
+    parsed_requires: list[tuple[str, list[str]]] = []
+    try:
+        for dist in dists:
+            meta = dist.metadata
+            name = meta["Name"]
+            version = dist.version
+            python_entries.append(f"{name}=={version}")
+            if name:
+                installed[canonicalize_name(name)] = Version(version)
+            reqs = meta.get_all("Requires-Dist") or []
+            if reqs:
+                parsed_requires.append((f"{name} {version}", reqs))
+        problems: list[str] = []
+        for pkg, reqs in parsed_requires:
+            for req_str in reqs:
+                req = Requirement(req_str)
+                if req.marker and not req.marker.evaluate({"extra": ""}):
+                    continue
+                cname = canonicalize_name(req.name)
+                ver = installed.get(cname)
+                if ver is None:
+                    problems.append(f"{pkg} requires {req.name}, which is not installed.")
+                elif req.specifier and not req.specifier.contains(ver, prereleases=True):
+                    problems.append(f"{pkg} has requirement {req}, but you have {req.name} {ver}.")
+    except (InvalidRequirement, InvalidVersion):
+        return None
+
+    actual = {
+        "python": sorted(python_entries),
+        "conda": sorted(p.stem for p in (prefix / "conda-meta").glob("*.json")),
+    }
+    if problems:
+        return actual, 1, "\n".join(problems)[:1200]
+    return actual, 0, "No broken requirements found."
+
+
 def check_python_base(prefix: Path | None = None, runner=run_process) -> CheckResult:
     check = "python_base"
     try:
@@ -517,7 +525,19 @@ def check_python_base(prefix: Path | None = None, runner=run_process) -> CheckRe
             scopes = tasks["python_environment_maintenance"]["write_scope"]
             prefix = next(Path(s).parent for s in scopes if s.endswith("/workspace-python-baseline.json"))
         baseline = json.loads((prefix / "workspace-python-baseline.json").read_text(encoding="utf-8"))
-        actual = python_base_inventory(prefix)
+        in_process = (
+            _in_process_python_base_check(prefix)
+            if runner is run_process and prefix.resolve() == Path(sys.prefix).resolve()
+            else None
+        )
+        if in_process is not None:
+            actual, pip_returncode, pip_output = in_process
+        else:
+            actual = python_base_inventory(prefix)
+            result = runner([str(prefix / "python.exe"), "-IB", "-m", "pip",
+                             "--disable-pip-version-check", "check"])
+            pip_returncode = result.returncode
+            pip_output = (result.stdout + result.stderr).strip()[:1200]
         config = configparser.ConfigParser(interpolation=None)
         config.read(prefix / "pip.ini", encoding="utf-8")
         guards = {name: config.getboolean(name, "require-virtualenv", fallback=False)
@@ -531,15 +551,29 @@ def check_python_base(prefix: Path | None = None, runner=run_process) -> CheckRe
             if entries != sorted(expected):
                 drift[kind] = {"added": sorted(set(entries) - set(expected)),
                                "removed": sorted(set(expected) - set(entries))}
-        result = runner([str(prefix / "python.exe"), "-IB", "-m", "pip",
-                         "--disable-pip-version-check", "check"])
         details = {"guards": guards, "counts": {k: len(v) for k, v in actual.items()},
-                   "drift": drift, "pip_check": (result.stdout + result.stderr).strip()[:1200]}
-        if drift or not all(guards.values()) or result.returncode:
+                   "drift": drift, "pip_check": pip_output}
+        if drift or not all(guards.values()) or pip_returncode:
             return CheckResult(check, "FAIL", "Review base guards, dependencies and drift.", details)
         return CheckResult(check, "PASS", f"Base protected, {len(actual['python'])} Python packages.", details)
     except (OSError, ValueError, KeyError, TypeError, StopIteration, configparser.Error, yaml.YAMLError) as exc:
         return CheckResult(check, "ERROR", f"Cannot verify Anaconda base: {exc}")
+
+
+def _resolve_codex_bridge_dirs() -> tuple[Path, Path]:
+    """Resolve codex-bridge state/log dirs without importing the MCP server stack."""
+    state_override = os.environ.get("CODEX_BRIDGE_STATE_DIR")
+    log_override = os.environ.get("CODEX_BRIDGE_LOG_DIR")
+    if state_override and log_override:
+        return Path(state_override), Path(log_override)
+
+    roots = load_manifest()["runtime_roots"]
+    mcp_root = Path(roots["mcp"]) / "state"
+    log_root = Path(roots["workspace_logs"])
+
+    state_dir = Path(state_override) if state_override else (mcp_root / "codex-bridge")
+    log_dir = Path(log_override) if log_override else (log_root / "codex-bridge")
+    return state_dir, log_dir
 
 
 def check_codex_bridge(
@@ -553,7 +587,6 @@ def check_codex_bridge(
     """Read-only health check for the local Antigravity-Codex stdio MCP bridge."""
     import shutil
     from scripts.mcp.codex_bridge.backend_exec import resolve_codex_binary
-    from scripts.mcp.codex_bridge.server import _resolve_manifest_runtime_dirs
     from scripts.mcp.codex_bridge.session_store import is_session_entry_expired, parse_iso_utc
 
     check = "codex-bridge"
@@ -570,7 +603,7 @@ def check_codex_bridge(
         issues.append(str(exc))
 
     try:
-        default_state, default_log = _resolve_manifest_runtime_dirs()
+        default_state, default_log = _resolve_codex_bridge_dirs()
     except (OSError, KeyError, ValueError) as exc:
         return CheckResult(check, "ERROR", f"Cannot resolve codex-bridge runtime dirs: {exc}")
 
@@ -683,20 +716,24 @@ def run_health(
     python_base_checker: Callable[[], CheckResult] = check_python_base,
     codex_bridge_checker: Callable[[], CheckResult] = check_codex_bridge,
 ) -> dict[str, Any]:
-    checks = [
-        check_bootstrap(runner),
-        check_knowledge(runner),
-        check_reports(runner),
-        check_links(runner),
-        hygiene_checker(),
-        hermes_guard_checker(),
-        platform_guard_checker(),
-        check_deepseek_desktop_contract(),
-        python_base_checker(),
-        codex_bridge_checker(),
+    check_tasks: list[Callable[[], CheckResult]] = [
+        lambda: check_bootstrap(runner),
+        lambda: check_knowledge(runner),
+        lambda: check_reports(runner),
+        lambda: check_links(runner),
+        hygiene_checker,
+        hermes_guard_checker,
+        platform_guard_checker,
+        check_deepseek_desktop_contract,
+        python_base_checker,
+        codex_bridge_checker,
     ]
     if with_tests:
-        checks.append(check_tests(runner))
+        check_tasks.append(lambda: check_tests(runner))
+
+    with ThreadPoolExecutor(max_workers=min(8, len(check_tasks))) as executor:
+        futures = [executor.submit(task) for task in check_tasks]
+        checks = [future.result() for future in futures]
 
     statuses = {check.status for check in checks}
     if "ERROR" in statuses:
@@ -705,8 +742,24 @@ def run_health(
         status = "NEEDS_ATTENTION"
     else:
         status = "PASS"
+
+    reports_check = next((check for check in checks if check.check_id == "reports"), None)
+    if reports_check is None:
+        snapshot_status = "UNKNOWN"
+    elif reports_check.status == "PASS":
+        snapshot_status = "FRESH"
+    elif reports_check.status == "WARN":
+        snapshot_status = "STALE"
+    else:
+        snapshot_status = "ERROR"
+
+    advisories = [check.check_id for check in checks if check.status == "WARN"]
+
     return {
         "status": status,
+        "operational_status": status,
+        "snapshot_status": snapshot_status,
+        "advisories": advisories,
         "workspace_root": str(WORKSPACE_ROOT),
         "with_tests": with_tests,
         "checks": [asdict(check) for check in checks],

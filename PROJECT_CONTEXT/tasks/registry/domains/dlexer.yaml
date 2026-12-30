@@ -5,14 +5,14 @@ tasks:
     use_when_zh:
     - 登记或维护 DLexer Python 与 PyTorch 学习项目及其专属环境。
     required:
-    - PROJECT_CONTEXT/references/external_projects.yaml
+    - PROJECT_CONTEXT/references/external_projects/projects/dlexer.yaml
     - shared/governance/git_integration_policy.md
     tool_profile: cleanup_migration
     ledger: true
     write_scope:
     - ${WORKSPACE_ROOT}/projects/DLexer/
     - D:/CODER/python/anaconda/envs/dlexer/
-    - PROJECT_CONTEXT/references/external_projects.yaml
+    - PROJECT_CONTEXT/references/external_projects/projects/dlexer.yaml
     - PROJECT_CONTEXT/tasks/records/**
     - PROJECT_CONTEXT/tasks/ledger/**
     validation:

@@ -120,8 +120,8 @@ This workspace keeps a managed repair kit for user-level Claude Code completion
 notifications in:
 
 ```text
-scripts\claude_long_task_notifications\
-scripts\install_claude_long_task_notifications.ps1
+scripts\platform\claude_long_task_notifications\
+scripts\platform\install_claude_long_task_notifications.ps1
 ```
 
 The repair uses `UserPromptSubmit` to record a per-session start time and `Stop`
@@ -139,14 +139,14 @@ Preview the installation without touching user settings:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass `
-  -File scripts\install_claude_long_task_notifications.ps1
+  -File scripts\platform\install_claude_long_task_notifications.ps1
 ```
 
 Install or refresh the user-level hooks:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass `
-  -File scripts\install_claude_long_task_notifications.ps1 `
+  -File scripts\platform\install_claude_long_task_notifications.ps1 `
   -Apply `
   -Target qqbot
 ```

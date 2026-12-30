@@ -69,7 +69,7 @@ authorize Skill edits, evaluations, external installation or automatic collectio
   This integration does not complete the real-task/four-platform review below.
 
 - User feedback about opaque professional wording is retained in
-  [Case 001](../../skills/content/speaking-like-a-man/cases/001-opaque-professional-wording.md),
+  Case 001,
   with a privacy-reviewed excerpt, explicit hypothetical context, and contrasts
   for useful recurring terms. A conditional index keeps cases out of simple tasks.
 - Scoped follow-up: one independent pass over seven synthetic Chinese/English
@@ -79,7 +79,7 @@ authorize Skill edits, evaluations, external installation or automatic collectio
   this wording update; the real-task, four-platform first-release review below
   remains open and no universal improvement is claimed.
 - After the first release, explicitly try
-  [`speaking-like-a-man`](../../skills/content/speaking-like-a-man/SKILL.md)
+  `speaking-like-a-man`
   on a simple answer, a deep explanation, troubleshooting, and a rewrite,
   covering Chinese and English across Codex, Claude Code, OpenCode, and Hermes.
 - Review composed directness, retained reasoning and material uncertainty,

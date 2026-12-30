@@ -1,0 +1,150 @@
+{
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,62}[a-z0-9]$|^[a-z0-9]$"
+    },
+    "display_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2048,
+      "pattern": "^[^\\x00-\\x1f]+$"
+    },
+    "kind": {
+      "enum": [
+        "application",
+        "library",
+        "research",
+        "learning",
+        "dataset",
+        "archive",
+        "experiment",
+        "other"
+      ]
+    },
+    "origin": {
+      "enum": [
+        "original",
+        "fork",
+        "clone",
+        "imported",
+        "unknown"
+      ]
+    },
+    "integration": {
+      "enum": [
+        "reference",
+        "linked",
+        "integrated"
+      ]
+    },
+    "sensitivity": {
+      "enum": [
+        "public",
+        "internal",
+        "private",
+        "restricted"
+      ]
+    },
+    "status": {
+      "enum": [
+        "active",
+        "paused",
+        "archived",
+        "retired"
+      ]
+    },
+    "registered_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d\\d-\\d\\d(T.*)?$"
+    },
+    "boundary": {
+      "const": "external_project"
+    },
+    "git": {
+      "type": "object",
+      "properties": {
+        "default_branch": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "pattern": "^[^\\x00-\\x1f]+$"
+        },
+        "remote_url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "pattern": "^[^\\x00-\\x1f]+$"
+        },
+        "github_url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "pattern": "^[^\\x00-\\x1f]+$"
+        },
+        "upstream_url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "pattern": "^[^\\x00-\\x1f]+$"
+        },
+        "remote_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "pattern": "^[^\\x00-\\x1f]+$"
+        },
+        "visibility": {
+          "enum": [
+            "public",
+            "private",
+            "internal",
+            "unknown"
+          ]
+        }
+      },
+      "required": [
+        "default_branch"
+      ],
+      "additionalProperties": false
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2048,
+        "pattern": "^[^\\x00-\\x1f]+$"
+      }
+    },
+    "request_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2048,
+      "pattern": "^[^\\x00-\\x1f]+$"
+    },
+    "task_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2048,
+      "pattern": "^[^\\x00-\\x1f]+$"
+    }
+  },
+  "required": [
+    "schema_version",
+    "id",
+    "display_name",
+    "kind",
+    "origin",
+    "integration",
+    "sensitivity",
+    "status",
+    "registered_at",
+    "boundary"
+  ],
+  "additionalProperties": false
+}

@@ -346,77 +346,9 @@ def verify_source(path, ref, publisher_script):
 
 
 def publish(publisher_id, script, configure, argv=None):
-    from scripts.workspace.governance.configuration import POLICY_PATH, load_yaml
-    from scripts.workspace.runtime import WORKSPACE_ROOT
-    from scripts.publishing.workspace_state import workspace_clean_for_record
+    from scripts.publishing import publish_pipeline
 
-    args = build_parser().parse_args(argv)
-    if args.force_dirty and not args.preview:
-        raise SystemExit("--force-dirty is available only for a preview")
-    try:
-        policy = load_yaml(POLICY_PATH)
-        entry = policy["managed_platform_publishers"][publisher_id]
-        staging = Path(entry["staging_path"])
-        remote, = entry["remote_urls"]
-        require_managed_publish_authorization(publisher_id=publisher_id, publisher_script=script,
-            record_id=args.record_id, agent=args.agent, staging_path=str(staging), remote_url=remote)
-        if not args.force_dirty and not workspace_clean_for_record(WORKSPACE_ROOT, args.record_id):
-            raise RuntimeError("Workspace must be clean before synchronization")
-        result = run_git(["git", "rev-parse", "HEAD"], WORKSPACE_ROOT)
-        if result.returncode:
-            raise RuntimeError("Cannot resolve Workspace revision")
-        revision = result.stdout.strip()
-        if args.push:
-            from scripts.publishing.sync_public_projections import integrated_main_error, git_ref
-            error = integrated_main_error(revision, git_ref("refs/heads/main"), git_ref("refs/remotes/origin/main"))
-            if error:
-                raise RuntimeError(error)
-        export, verifier = configure(policy)
-        def verify_baseline(path, ref):
-            if verifier:
-                verifier(path, ref)
-            else:
-                verify_source(path, ref, script)
-                verify_cached_revision(path, ref)
-        with projection_cache_lock(staging):
-            if any(item.name not in {"checkout", "publish.lock"} for item in staging.iterdir()):
-                raise RuntimeError("Registered staging has unexpected contents; audit required")
-            checkout = staging / "checkout"
-            baseline = prepare_initializable_staging(checkout, remote, verify_baseline)
-            if baseline and not verifier:
-                remember_revision(checkout, baseline)
-            export(checkout, revision, args)
-            reject_linked_payload(checkout)
-            current = run_git(["git", "rev-parse", "HEAD"], WORKSPACE_ROOT)
-            if current.returncode or current.stdout.strip() != revision or (
-                not args.force_dirty and not workspace_clean_for_record(WORKSPACE_ROOT, args.record_id)
-            ):
-                raise RuntimeError("Workspace changed during generation; inspect the retained checkout")
-            if args.preview:
-                preview_staging_remotely(checkout, f"preview: {publisher_id}")
-                if baseline is None:
-                    clear_verified_export(checkout)
-                    result = run_git(["git", "update-ref", "-d", "refs/heads/main"], checkout)
-                    if result.returncode:
-                        raise RuntimeError("Cannot restore empty cache after preview")
-            elif args.push:
-                commit_and_push(checkout, f"sync: {publisher_id}")
-                result = run_git(["git", "rev-parse", "HEAD"], checkout)
-                remote_head = run_git(["git", "ls-remote", remote, "refs/heads/main"])
-                if (result.returncode or remote_head.returncode
-                        or remote_head.stdout.split()[:1] != [result.stdout.strip()]):
-                    raise RuntimeError("Cannot confirm published projection revision")
-                if not verifier:
-                    remember_revision(checkout, result.stdout.strip())
-                print(f"[OK] Workspace {revision}; projection {result.stdout.strip()}")
-            else:
-                clear_verified_export(checkout)
-                print(f"[OK] Dry run verified Workspace {revision}; no remote changes")
-        print("[INFO] Retained verified Git checkout for incremental publication")
-    except (RuntimeError, ValueError, KeyError, OSError, subprocess.TimeoutExpired) as error:
-        print(f"[FAIL] {error}", file=sys.stderr)
-        return 1
-    return 0
+    return publish_pipeline.run_registered_publisher(publisher_id, script, configure, argv)
 
 
 def verify_cached_revision(path, ref):

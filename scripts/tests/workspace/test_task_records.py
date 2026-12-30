@@ -1115,5 +1115,82 @@ class TaskRecordsTests(unittest.TestCase):
             self.assertIn("automatic task-outcome record synchronization", content)
 
 
+class ReviewReceiptArchiveTests(unittest.TestCase):
+    def test_private_receipts_not_published(self) -> None:
+        self.assertFalse((task_records.ROOT / "PROJECT_CONTEXT/tasks/review_receipts").exists())
+
+    def test_find_and_list_review_receipts_are_archive_aware(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            active_dir = root / "PROJECT_CONTEXT" / "tasks" / "review_receipts"
+            archive_dir = active_dir / "archive" / "2026-11"
+            archive_dir.mkdir(parents=True)
+            active_receipt = active_dir / "TASK-20261230-001.json"
+            archived_receipt = archive_dir / "TASK-20261129-003.json"
+            active_receipt.write_text('{"task_id": "TASK-20261230-001"}\n', encoding="utf-8")
+            archived_receipt.write_text('{"task_id": "TASK-20261129-003"}\n', encoding="utf-8")
+            with patch.object(task_records, "ROOT", root):
+                self.assertEqual(task_records.find_private_review_receipt("TASK-20261230-001"), active_receipt)
+                self.assertEqual(task_records.find_private_review_receipt("TASK-20261129-003"), archived_receipt)
+                self.assertIsNone(task_records.find_private_review_receipt("TASK-20261201-999"))
+                self.assertEqual(task_records.list_active_review_receipts(), [active_receipt])
+
+    def test_ensure_audit_not_delivered_checks_archived_receipt(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "workspace"
+            private_record = Path(temp) / "private" / "TASK-20261129-003.json"
+            private_record.parent.mkdir(parents=True)
+            private_record.write_text('{"task_id": "TASK-20261129-003"}\n', encoding="utf-8")
+
+            def fake_git_text(args: list[str]) -> str:
+                if args == ["show", "main:PROJECT_CONTEXT/tasks/review_receipts/TASK-20261129-003.json"]:
+                    raise RuntimeError("not at active path")
+                if args == ["show", "main:PROJECT_CONTEXT/tasks/review_receipts/archive/2026-11/TASK-20261129-003.json"]:
+                    return json.dumps({"task_id": "TASK-20261129-003", "audit_close": True})
+                raise AssertionError(f"unexpected git args: {args}")
+
+            with patch.object(task_records, "ROOT", root), \
+                 patch.object(task_records, "PRIVATE_STORAGE_ACTIVE", True), \
+                 patch.object(task_records, "read_record", return_value=(private_record, {"task_id": "TASK-20261129-003"})), \
+                 patch.object(task_records, "git_text", side_effect=fake_git_text):
+                with self.assertRaisesRegex(ValueError, "already delivered"):
+                    task_records.ensure_audit_not_delivered("TASK-20261129-003", "main")
+
+    def test_default_context_loading_excludes_archived_receipts(self) -> None:
+        from scripts.workspace.context.entries import collect_files_for_entry
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            active = root / "PROJECT_CONTEXT" / "tasks" / "review_receipts" / "TASK-20261230-001.json"
+            archived = root / "PROJECT_CONTEXT" / "tasks" / "review_receipts" / "archive" / "2026-11" / "TASK-20261129-003.json"
+            active.parent.mkdir(parents=True)
+            archived.parent.mkdir(parents=True)
+            active.write_text("{}\n", encoding="utf-8")
+            archived.write_text("{}\n", encoding="utf-8")
+            visible = [active, archived]
+
+            files_default, _ = collect_files_for_entry(
+                root, "PROJECT_CONTEXT/tasks/review_receipts", visible, [], "optional"
+            )
+            self.assertEqual(files_default, [active])
+
+            files_parent, _ = collect_files_for_entry(
+                root, "PROJECT_CONTEXT/tasks", visible, [], "optional"
+            )
+            self.assertEqual(files_parent, [active])
+
+            files_explicit, _ = collect_files_for_entry(
+                root, "PROJECT_CONTEXT/tasks/review_receipts/archive/2026-11", visible, [], "optional"
+            )
+            self.assertEqual(files_explicit, [archived])
+
+    def test_archived_receipts_excluded_from_public_projection(self) -> None:
+        from scripts.publishing.publish_policy import should_exclude
+
+        self.assertTrue(
+            should_exclude("PROJECT_CONTEXT/tasks/review_receipts/archive/2026-12/TASK-20261201-003.json")
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

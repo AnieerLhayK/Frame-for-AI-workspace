@@ -19,7 +19,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 
-from scripts.workspace.governance import access, actors, configuration, surfaces
+from scripts.workspace.governance import access, actors, adapters, configuration, surfaces
 from scripts.workspace.plan_change_surface import resolve_task
 from scripts.workspace.verify_change_scope import scope_matches
 
@@ -41,29 +41,20 @@ class LaunchBinding:
 
 
 def task_allows_write(binding: LaunchBinding, target: Path) -> None:
-    if not binding.task_id:
-        raise ValueError("An active TASK is required")
-    registration = actors.active_external_registration(
-        binding.task_id, agent=binding.agent, client_root=str(binding.client_root)
-    )
-    policy = configuration.load_yaml(configuration.POLICY_PATH)
-    manifest = configuration.load_manifest()
-    surface = surfaces.classify_path(policy, manifest, str(target))
-    relative = surface["workspace_relative"]
-    if not relative or surface.get("requires_external_write"):
-        raise ValueError("The writer is limited to workspace_write targets")
-    task = resolve_task(registration["task_type"], registration["origin"].get("bindings", []))
-    if not any(scope_matches(relative, pattern) for pattern in task["context"]["write_scope"]):
-        raise ValueError("Target is outside the active TASK write scope")
-    lease = configuration.load_yaml(binding.lease_path) if binding.lease_path else None
-    if lease is not None and lease.get("task_id") != binding.task_id:
-        raise ValueError("The lease is for a different TASK")
-    decision = access.check_access(
-        policy, manifest, agent_name=binding.agent, operation="write",
-        raw_path=str(target), lease=lease,
-    )
-    if decision.get("status") != "ALLOW":
-        raise ValueError("Workspace capability or path check denied the write")
+    adapter = adapters.get_platform_adapter("antigravity")
+    adapter.authorize_write(
+        agent=binding.agent,
+        client_root=binding.client_root,
+        task_id=binding.task_id,
+        target_path=target,
+        lease_path=binding.lease_path,
+        access_mod=access,
+        actors_mod=actors,
+        configuration_mod=configuration,
+        surfaces_mod=surfaces,
+        resolve_task_fn=resolve_task,
+        scope_matches_fn=scope_matches,
+    ).require_allowed()
 
 
 def existing_file(root: Path, relative: str) -> Path:

@@ -12,6 +12,8 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import ast
+import re
 import json
 import os
 import shutil
@@ -85,11 +87,47 @@ def projection_source_record(publisher: str, generator: str) -> str:
     ) + "\n"
 
 
+def public_modules(content: str, rel_path: str) -> str:
+    """Omit host-only checks and renderers from the portable Python modules."""
+    lines = content.splitlines(keepends=True)
+    for node in reversed(sorted(ast.walk(ast.parse(content)), key=lambda n: getattr(n, "lineno", 0))):
+        if rel_path == "scripts/workspace/workspace_health.py" and isinstance(node, ast.FunctionDef) and node.name == "check_hermes_guard":
+            lines[node.body[0].lineno - 1:node.end_lineno] = [
+                '    return CheckResult("hermes-guard", "SKIPPED", "Host deployment is outside the public template.")\n'
+            ]
+        if rel_path == "scripts/publishing/publish_pipeline.py" and isinstance(node, ast.If) and not node.orelse:
+            if any(isinstance(stmt, ast.ImportFrom) and stmt.module == "scripts.publishing"
+                   and stmt.names[0].name in {"sync_chatty_ch_system_repo", "sync_skill_collection_repo", "sync_codex_agy_repo"}
+                   for stmt in node.body):
+                del lines[node.lineno - 1:node.end_lineno]
+    result = "".join(lines)
+    ast.parse(result)
+    return result
+
+
 def copy_and_scrub(src_root: Path, out_dir: Path, rel_path: str) -> None:
     """Copy a file, scrubbing its content in transit."""
     src = (src_root / rel_path).resolve()
     content = src.read_text(encoding="utf-8")
-    scrubbed = scrub_content(content)
+    scrubbed = scrub_content(content, rel_path=rel_path)
+    if rel_path in {"scripts/workspace/cli/arguments.py", "scripts/workspace/cli/commands.py"}:
+        scrubbed = "".join(line for line in scrubbed.splitlines(keepends=True)
+                           if not line.strip().startswith(('projects = commands.add_parser(', 'projects.add_argument(', '"projects": lambda ')))
+    if rel_path == "scripts/tests/workspace/test_task_records.py":
+        # The public contract requires the entire private receipt tree to be absent.
+        start = scrubbed.index("    def test_archived_receipts_inventory_and_integrity(")
+        end = scrubbed.index("    def test_", start + 5)
+        scrubbed = (scrubbed[:start] + '    def test_private_receipts_not_published(self) -> None:\n'
+                    '        self.assertFalse((task_records.ROOT / "PROJECT_CONTEXT/tasks/review_receipts").exists())\n\n'
+                    + scrubbed[end:])
+    if rel_path in {"scripts/workspace/workspace_health.py", "scripts/publishing/publish_pipeline.py"}:
+        scrubbed = public_modules(scrubbed, rel_path)
+    if rel_path.endswith(".md"):
+        for name in ("beginner_guide", "onboarding", "path_mapping_reference"):
+            target = f"../{name.upper()}.md"
+            scrubbed = scrubbed.replace(f"](../USAGE_GUIDES/QUICK_START/{name}.md)", f"]({target})")
+            scrubbed = scrubbed.replace(f"](QUICK_START/{name}.md)", f"]({target})")
+        scrubbed = re.sub(r"\[([^\]]+)\]\((?:\.\./)+(?:evidence|skills)/[^)]+\)", r"\1", scrubbed)
     write_file(out_dir, rel_path, scrubbed)
 
 

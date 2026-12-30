@@ -280,6 +280,29 @@ def merge_command(args: argparse.Namespace) -> list[str]:
     return command
 
 
+def publish_command(args: argparse.Namespace) -> list[str]:
+    command = [sys.executable, "-m", "scripts.publishing.sync_public_projections"]
+    if args.list:
+        command.extend(["--list", "--format", args.format])
+        return command
+    if args.record_id:
+        command.extend(["--record-id", args.record_id])
+    command.extend(["--agent", args.agent])
+    for target in args.target:
+        command.extend(["--publisher", target])
+    if args.push:
+        command.append("--push")
+    elif args.preview:
+        command.append("--preview")
+    elif args.dry_run:
+        command.append("--dry-run")
+    if args.skip_tests:
+        command.append("--skip-tests")
+    if args.force_dirty:
+        command.append("--force-dirty")
+    return command
+
+
 def changes_command(args: argparse.Namespace) -> list[str]:
     if args.action == "verify":
         command = [
@@ -399,6 +422,7 @@ COMMANDS = {
     "records": records_command,
     "plans": plans_command,
     "merge": merge_command,
+    "publish": publish_command,
     "changes": changes_command,
     "workflow": workflow_command,
     "explain": explain_command,

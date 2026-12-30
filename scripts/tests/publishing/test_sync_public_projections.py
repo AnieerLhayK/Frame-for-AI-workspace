@@ -134,6 +134,28 @@ def test_dirty_source_override_is_limited_to_preview(monkeypatch) -> None:
     assert sync.main(["--record-id", "TASK-20260929-001", "--force-dirty"]) == 2
 
 
+def test_list_option_prints_registered_publishers_without_record_id(monkeypatch, capsys) -> None:
+    import json
+
+    monkeypatch.setattr(
+        sync,
+        "registered_publishers",
+        lambda _policy: {
+            "ai_workbench": "scripts/publishing/sync_ai_workbench_repo.py",
+            "frame_for_ai_workspace": "scripts/publishing/sync_public_repo.py",
+        },
+    )
+    monkeypatch.setattr(sync, "load_yaml", lambda _path: {})
+    assert sync.main(["--list", "--format", "json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert [item["publisher_id"] for item in payload["publishers"]] == [
+        "ai_workbench",
+        "frame_for_ai_workspace",
+    ]
+    # Omitting --record-id without --list still returns exit code 2
+    assert sync.main(["--dry-run"]) == 2
+
+
 def test_workspace_clean_allows_only_the_exact_untracked_record(monkeypatch, tmp_path: Path) -> None:
     record_id = "TASK-20260830-010"
     expected = "PROJECT_CONTEXT/tasks/records/2026/08/30/TASK-20260830-010.json"

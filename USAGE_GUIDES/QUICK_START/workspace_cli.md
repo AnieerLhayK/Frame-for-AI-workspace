@@ -103,13 +103,14 @@ Workspace 专用 CLI 启动器固定从 Workspace 根启动，不会选择课程
 需要临时能力时传 `--lease <lease-file>`。已有指针漂移时停止，审查后可用
 `--overwrite <skill-id>` 明确选择覆盖；未登记目录仅报告并保留。
 
+请先将本机 DSH 启动器路径设为 DSH_WORKSPACE_CLI 环境变量。公开版不附带启动器。
 DSH 日常终端入口是 headless CLI；Desktop 使用同一套 TASK 纪律。
 两个身份分别为 `deepseek-harness-cli` 和 `deepseek-harness`，TASK 归属按身份记录。
 CLI 启动器会从 Workspace 根目录启动，使用 `workspace-write` 沙箱，并额外开放
 `.git` 元数据目录：
 
 ```powershell
-scripts/platform/dsh-workspace-cli.cmd "按已解析的 Workspace TASK 执行工作"
+& $env:DSH_WORKSPACE_CLI "按已解析的 Workspace TASK 执行工作"
 ```
 
 在 DSH 会话中先用 `workspace records start` 建 TASK，写入前解析该 TASK 的必需上下文，

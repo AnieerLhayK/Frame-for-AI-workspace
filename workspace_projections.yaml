@@ -1,0 +1,280 @@
+{
+  "schema_version": "1.0.0",
+  "default_policy": "deny",
+  "platform_adapters": {
+    "codex": {
+      "root_key": "codex",
+      "id_template": "codex.{skill_id}",
+      "name_template": "codex {skill_id}",
+      "link_template": "{platform_root}/{skill_id}",
+      "default_required": true
+    },
+    "claude": {
+      "root_key": "claude",
+      "id_template": "claude.{skill_id}",
+      "name_template": "claude {skill_id}",
+      "link_template": "{platform_root}/{skill_id}",
+      "default_required": true
+    },
+    "hermes": {
+      "root_key": "hermes",
+      "id_template": "hermes.{skill_id}",
+      "name_template": "hermes {skill_id}",
+      "link_template": "{platform_root}/{skill_id}",
+      "default_required": true
+    },
+    "antigravity": {
+      "root_key": "antigravity",
+      "id_template": "antigravity.{skill_id}",
+      "name_template": "antigravity {skill_id}",
+      "link_template": "{platform_root}/{skill_id}",
+      "default_required": true
+    }
+  },
+  "profiles": {
+    "guarded-none": {
+      "description": "Deny-by-default empty profile for guarded or non-projected skills.",
+      "platforms": []
+    },
+    "codex-only": {
+      "description": "Project only to Codex.",
+      "platforms": [
+        "codex"
+      ]
+    },
+    "dual-codex-agy": {
+      "description": "Project to Codex and Antigravity.",
+      "platforms": [
+        "codex",
+        "antigravity"
+      ]
+    },
+    "dual-codex-claude": {
+      "description": "Project to Codex and Claude Code.",
+      "platforms": [
+        "codex",
+        "claude"
+      ]
+    },
+    "core-dev": {
+      "description": "Core development skills projected to Codex, Claude Code, and Antigravity.",
+      "platforms": [
+        "codex",
+        "claude",
+        "antigravity"
+      ]
+    },
+    "tri-codex-agy-hermes": {
+      "description": "Skills projected to Codex, Antigravity, and Hermes.",
+      "platforms": [
+        "codex",
+        "antigravity",
+        "hermes"
+      ]
+    }
+  },
+  "excluded_skills": {
+    "ai-workbench-maintainer": {
+      "reason": "guarded_agent_only"
+    }
+  },
+  "skills": {
+    "agengrator": {
+      "profile": "dual-codex-agy"
+    },
+    "ai-record-gather": {
+      "profile": "codex-only"
+    },
+    "ambition": {
+      "profile": "dual-codex-agy"
+    },
+    "ask-matt": {
+      "profile": "dual-codex-agy"
+    },
+    "character-generator": {
+      "profile": "dual-codex-agy"
+    },
+    "character-maintainer": {
+      "profile": "dual-codex-agy"
+    },
+    "code-review": {
+      "profile": "core-dev"
+    },
+    "codebase-design": {
+      "profile": "core-dev"
+    },
+    "collaboration-builder": {
+      "profile": "dual-codex-agy"
+    },
+    "cover-it": {
+      "profile": "tri-codex-agy-hermes"
+    },
+    "diagnosing-bugs": {
+      "profile": "core-dev"
+    },
+    "disk-scan-reporter": {
+      "profile": "dual-codex-agy"
+    },
+    "doit": {
+      "profile": "dual-codex-agy",
+      "exceptions": {
+        "codex": {
+          "name": "codex DoIt"
+        }
+      }
+    },
+    "domain-modeling": {
+      "profile": "core-dev"
+    },
+    "far-repo-governor": {
+      "profile": "dual-codex-agy"
+    },
+    "gh-fix-ci": {
+      "profile": "dual-codex-agy"
+    },
+    "grill-me": {
+      "profile": "dual-codex-claude"
+    },
+    "grill-with-docs": {
+      "profile": "dual-codex-claude"
+    },
+    "handoff": {
+      "profile": "core-dev"
+    },
+    "i-have-adhd-local": {
+      "profile": "dual-codex-agy"
+    },
+    "improve-codebase-architecture": {
+      "profile": "dual-codex-agy"
+    },
+    "kill-for-remote": {
+      "profile": "codex-only"
+    },
+    "man-evolver": {
+      "profile": "dual-codex-agy"
+    },
+    "mardocx": {
+      "profile": "core-dev",
+      "exceptions": {
+        "claude": {
+          "name": "claude mardocx (global)"
+        }
+      }
+    },
+    "privacy-ruler": {
+      "profile": "dual-codex-agy",
+      "exceptions": {
+        "codex": {
+          "name": "codex Privacy-Ruler"
+        }
+      }
+    },
+    "prototype": {
+      "profile": "dual-codex-agy"
+    },
+    "prove-it": {
+      "profile": "dual-codex-agy"
+    },
+    "putogether": {
+      "profile": "dual-codex-claude",
+      "exceptions": {
+        "claude": {
+          "name": "claude putogether (global)"
+        }
+      }
+    },
+    "research": {
+      "profile": "dual-codex-agy"
+    },
+    "resolving-merge-conflicts": {
+      "profile": "dual-codex-agy"
+    },
+    "reuse-first": {
+      "profile": "dual-codex-agy"
+    },
+    "showcase-packer": {
+      "profile": "codex-only"
+    },
+    "skill-adaptator": {
+      "profile": "dual-codex-agy"
+    },
+    "skill-migrator": {
+      "profile": "dual-codex-agy"
+    },
+    "speaking-like-a-man": {
+      "profile": "tri-codex-agy-hermes"
+    },
+    "style-doctor": {
+      "profile": "tri-codex-agy-hermes"
+    },
+    "swiss-apple-gui": {
+      "profile": "dual-codex-agy"
+    },
+    "tdd": {
+      "profile": "core-dev"
+    },
+    "teach": {
+      "profile": "dual-codex-agy"
+    },
+    "to-spec": {
+      "profile": "core-dev"
+    },
+    "to-tickets": {
+      "profile": "core-dev"
+    },
+    "triage": {
+      "profile": "core-dev"
+    },
+    "wayfinder": {
+      "profile": "core-dev"
+    },
+    "windows-ai-storage-governor": {
+      "profile": "dual-codex-agy"
+    },
+    "writing-for-agents": {
+      "profile": "dual-codex-agy"
+    },
+    "writing-great-skills": {
+      "profile": "dual-codex-agy"
+    },
+    "zf-style": {
+      "profile": "codex-only",
+      "exceptions": {
+        "codex": {
+          "id": "codex.zf-legacy-compat",
+          "name": "zf legacy nested discovery",
+          "link_template": "{source_of_truth}/packages/character-system/engineering/generation/character-generator/characters/zf"
+        }
+      }
+    },
+    "zyc": {
+      "profile": "tri-codex-agy-hermes"
+    }
+  },
+  "agents": [
+    {
+      "id": "codex.privacy-agent",
+      "kind": "agent",
+      "name": "codex personal Privacy agent",
+      "platform": "codex",
+      "link_template": "{platform_root_parent}/agents",
+      "target_path": "agents/privacy",
+      "required_files": [
+        "Privacy.toml"
+      ],
+      "required": true
+    },
+    {
+      "id": "codex.zyc-chat-agent",
+      "kind": "agent",
+      "name": "codex zyc chat agent",
+      "platform": "codex",
+      "link_template": "{source_of_truth}/.codex/agents",
+      "target_path": "agents",
+      "required_files": [
+        "zyc_chat.toml"
+      ],
+      "required": true
+    }
+  ]
+}

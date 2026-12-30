@@ -15,7 +15,7 @@ HEALTH_GROUPS = (
         ),
     ),
     (
-        "Reports",
+        "Reports (Advisory Snapshots)",
         (
             ("reports", "Snapshot freshness"),
         ),
@@ -50,14 +50,24 @@ def _print_check(checks: dict[str, dict[str, Any]], check_id: str, label: str) -
         print(f"  - {label}: SKIPPED - check not configured.")
         return
     print(f"  - {label}: {check['status']} - {check['summary']}")
-    if check_id == "reports" and check["status"] in {"FAIL", "ERROR"}:
+    if check_id == "reports" and check["status"] in {"WARN", "FAIL", "ERROR"}:
+        if check["status"] == "WARN":
+            print("    Note: stale snapshots are advisory and do not fail operational health.")
         print("    Remedy: run `workspace reports status --strict`, then `workspace reports refresh all-current` if the stale reports are expected.")
     if check_id == "tests" and check["status"] == "SKIPPED":
         print("    Note: omitted by default to keep `workspace health` fast; run `workspace health --with-tests` for the full suite.")
 
 
 def render_text(payload: dict[str, Any]) -> None:
-    print(f"Workspace health: {payload['status']}")
+    snapshot_status = payload.get("snapshot_status")
+    advisories = payload.get("advisories") or []
+    if payload["status"] == "PASS" and advisories:
+        print(f"Workspace health: {payload['status']} (advisory: {', '.join(advisories)})")
+    else:
+        print(f"Workspace health: {payload['status']}")
+    if snapshot_status:
+        operational_status = payload.get("operational_status", payload["status"])
+        print(f"Operational status: {operational_status} | Report snapshots: {snapshot_status}")
     checks = {check["check_id"]: check for check in payload["checks"]}
     if not payload["with_tests"]:
         checks["tests"] = {

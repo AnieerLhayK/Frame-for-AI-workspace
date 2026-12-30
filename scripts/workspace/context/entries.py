@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 PLACEHOLDER_RE = re.compile(r"<([A-Za-z0-9_-]+)>")
+DEFAULT_ARCHIVED_PREFIXES = ("PROJECT_CONTEXT/tasks/review_receipts/archive/",)
 
 
 PATH_SUFFIXES = {
@@ -217,11 +218,17 @@ def collect_files_for_entry(
         return [resolved], findings
     if resolved.is_dir():
         files: list[Path] = []
+        normalized_entry = relative.rstrip("/") + "/"
         for path in visible_files:
             try:
                 child_relative = path.relative_to(workspace_root.resolve()).as_posix()
                 path.relative_to(resolved)
             except ValueError:
+                continue
+            if any(
+                child_relative.startswith(prefix) and not normalized_entry.startswith(prefix)
+                for prefix in DEFAULT_ARCHIVED_PREFIXES
+            ):
                 continue
             if not matches_ignore(child_relative, ignore_entries):
                 files.append(path)

@@ -33,7 +33,7 @@ FORBIDDEN_PATTERNS: list[re.Pattern[str]] = [
     re.compile(r"D:[\\/]+AAAfromC"),
     re.compile(r"D:[\\/]+Dev"),
     re.compile(r"D:[\\/]+ztemp"),
-    re.compile(r"C:[\\/]+Users[\\/]+Z1377"),
+    re.compile(r"C:[\\/]+Users[\\/]+[A-Za-z0-9_.-]+", re.I),
 ]
 
 EXPECTED_TEMPLATES: set[str] = {

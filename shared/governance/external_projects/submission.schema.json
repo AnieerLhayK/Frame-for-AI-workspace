@@ -1,0 +1,60 @@
+{
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,62}[a-z0-9]$|^[a-z0-9]$"
+    },
+    "display_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2048,
+      "pattern": "^[^\\x00-\\x1f]+$"
+    },
+    "kind": {
+      "enum": [
+        "application",
+        "library",
+        "research",
+        "learning",
+        "dataset",
+        "archive",
+        "experiment",
+        "other"
+      ]
+    },
+    "local_path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2048,
+      "pattern": "^[^\\x00-\\x1f]+$"
+    },
+    "request_id": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{32}$"
+    },
+    "submitted_at": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2048,
+      "pattern": "^[^\\x00-\\x1f]+$"
+    },
+    "operation": {
+      "const": "register"
+    }
+  },
+  "required": [
+    "schema_version",
+    "id",
+    "display_name",
+    "kind",
+    "local_path",
+    "request_id",
+    "submitted_at",
+    "operation"
+  ],
+  "additionalProperties": false
+}

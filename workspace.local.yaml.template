@@ -1,0 +1,32 @@
+{
+  "source_of_truth": "${WORKSPACE_ROOT}",
+  "platform_roots": {
+    "codex": "${DATA_ROOT}/codex/skills",
+    "claude": "${USER_HOME}/.claude/skills",
+    "hermes": "${DATA_ROOT}/hermes/skills",
+    "antigravity": "${DATA_ROOT}/antigravity/skills"
+  },
+  "session_stores": {
+    "claude": {
+      "data_root": "${DATA_ROOT}/claude",
+      "projects_path": "projects"
+    }
+  },
+  "output_roots": {
+    "workspace": "${DATA_ROOT}/out/workspace"
+  },
+  "runtime_roots": {
+    "staging": "${DATA_ROOT}/codex/cache/staging",
+    "workspace_private": "${DATA_ROOT}/workspace/private",
+    "mcp": "${DATA_ROOT}/mcp",
+    "workspace_logs": "${DATA_ROOT}/workspace/logs",
+    "hermes": "${DATA_ROOT}/hermes/hermes-agent",
+    "workspace_governance": "${DATA_ROOT}/workspace-governance",
+    "dsh_skills": "${DATA_ROOT}/deepseek-harness/skills"
+  },
+  "external_roots": {
+    "research": "${DATA_ROOT}/research",
+    "raw_skills": "${DATA_ROOT}/research/skills",
+    "adapted_skills": "skills/external"
+  }
+}

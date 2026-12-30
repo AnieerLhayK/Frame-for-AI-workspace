@@ -78,6 +78,59 @@ def _add_delivery(commands) -> None:
     merge.add_argument("--strategy", choices=("ff-only", "merge-commit"), default="ff-only")
     merge.add_argument("--format", choices=("text", "json"), default="text")
 
+    publish = commands.add_parser(
+        "publish",
+        help="List, dry-run, preview, or push registered public projections.",
+    )
+    publish.add_argument(
+        "--list",
+        action="store_true",
+        help="List registered public projection targets and exit.",
+    )
+    publish.add_argument(
+        "--target",
+        action="append",
+        default=[],
+        metavar="PUBLISHER_ID",
+        help="Target a specific registered publisher (repeatable).",
+    )
+    publish_mode = publish.add_mutually_exclusive_group()
+    publish_mode.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Verify generated projections without pushing (default).",
+    )
+    publish_mode.add_argument(
+        "--push",
+        action="store_true",
+        help="Commit and push verified projections to registered remotes.",
+    )
+    publish_mode.add_argument(
+        "--preview",
+        action="store_true",
+        help="Preview selected projection on a temporary remote branch.",
+    )
+    publish.add_argument(
+        "--record-id",
+        help="Active external_write TASK record ID (required unless --list).",
+    )
+    publish.add_argument(
+        "--agent",
+        default="codex",
+        help="Registered publishing agent (default: codex).",
+    )
+    publish.add_argument(
+        "--skip-tests",
+        action="store_true",
+        help="Pass the publisher's fast verification option.",
+    )
+    publish.add_argument(
+        "--force-dirty",
+        action="store_true",
+        help="Allow preview from a dirty source worktree.",
+    )
+    publish.add_argument("--format", choices=("text", "json"), default="text")
+
     records = commands.add_parser("records", help="Create, finalize, inspect, and summarize task outcomes.")
     records.add_argument("args", nargs=argparse.REMAINDER)
 

@@ -117,6 +117,7 @@ EXCLUDED_PATHS = {
     # Local Desktop launchers and their private integration test are not
     # framework source; exporting the test without its shim breaks validation.
     "scripts/platform/dsh.cmd",
+    "scripts/platform/dsh-workspace-cli.cmd",
     "scripts/platform/Start-DeepSeekHarnessDesktop.ps1",
     "scripts/tests/platform/test_deepseek_desktop_transition.py",
     # Owner-specific DSH candidates and local deployment paths are private.
@@ -180,6 +181,9 @@ EXCLUDED_PATHS = {
     "README.zh-CN.md",
     "PROJECT_CONTEXT/todo",
     "PROJECT_CONTEXT/references/external_projects.yaml",
+    "PROJECT_CONTEXT/references/external_projects",
+    "scripts/workspace/external_projects",
+    "scripts/tests/workspace/test_external_projects.py",
     "PROJECT_CONTEXT/tasks/registry/domains/personal-archive.yaml",
     "PROJECT_CONTEXT/tasks/registry/domains/private-character.yaml",
     "PROJECT_CONTEXT/reports/history",
@@ -192,7 +196,6 @@ EXCLUDED_PATHS = {
     "USAGE_GUIDES/QUICK_START/onboarding.md",
     "USAGE_GUIDES/QUICK_START/path_mapping_reference.md",
     "opencode.json",
-    "scripts/reporting/report_status.py",
     "scripts/reporting/report_routing_quality.py",
     "scripts/tests/reporting/test_report_routing_quality.py",
     # Host-managed vendor snapshot/locks and its installer are private deployment.
@@ -230,9 +233,21 @@ EXCLUDED_PATHS = {
     "shared/policies/.gitattributes",
     ".env",
     ".claude/settings.local.json",
+    # Local machine-specific workspace overlay (Track 2A); never published.
+    "workspace.local.yaml",
 }
 
 SCRUB_FILES: set[str] = {
+    "scripts/workspace/cli/arguments.py",
+    "scripts/workspace/cli/commands.py",
+    "scripts/tests/workspace/test_task_records.py",
+    "scripts/publishing/publish_pipeline.py",
+    "USAGE_GUIDES/README.md",
+    "USAGE_GUIDES/README.zh-CN.md",
+    "WORKSPACE_ENGINEERING/methods/portability_patterns.md",
+    "WORKSPACE_ENGINEERING/methods/human_facing_output_discipline.md",
+    "WORKSPACE_ENGINEERING/methods/software_development/dependencies.md",
+    "USAGE_GUIDES/QUICK_START/workspace_cli.md",
     "WORKSPACE_ENGINEERING/methods/harness_profiles/dsh.md",
     "workspace_manifest.yaml",
     "AGENTS.md",
@@ -248,7 +263,6 @@ SCRUB_FILES: set[str] = {
     "USAGE_GUIDES/QUICK_START/claude_code.md",
     "scripts/start_hermes_gateway.ps1",
     "scripts/stop_hermes_gateway.ps1",
-    "scripts/claude_long_task_notifications/hermes-mcp-client.js",
     "scripts/workspace/hermes_workspace_guard.py",
     "scripts/workspace/workspace_health.py",
     # Responsibility-package implementations are copied into the framework
@@ -285,7 +299,7 @@ TEMPLATE_FILES: set[str] = {
 SKELETON_DIRS = []
 
 PUBLIC_EXTENSION_LAYERS = ("skills/internal", "skills/external", "packages")
-PRIVATE_TASK_IDS = {"workspace_private_data_migration", "disk_scan_runtime_maintenance", "external_project_registration"}
+PRIVATE_TASK_IDS = {"workspace_private_data_migration", "disk_scan_runtime_maintenance", "external_project_registration", "external_project_registry"}
 
 def _compile_substitutions() -> list[tuple[re.Pattern[str], str]]:
     """Compile substitutions for literal and JSON-escaped Windows paths."""
@@ -300,12 +314,19 @@ def _compile_substitutions() -> list[tuple[re.Pattern[str], str]]:
             key = (variant, repl)
             if key in seen:
                 continue
-            compiled.append((re.compile(variant), repl))
+            compiled.append((re.compile(variant, re.IGNORECASE), repl))
             seen.add(key)
     return compiled
 
-def scrub_content(text: str) -> str:
+def scrub_content(text: str, *, rel_path: str = "") -> str:
     """Replace all known absolute-path patterns with template variables."""
+    launcher = "scripts/platform/dsh-workspace-cli.cmd"
+    if rel_path.endswith((".md", ".yaml")) and launcher in text:
+        text = text.replace(f"    - {launcher}\n", "")
+        text = text.replace("DSH 日常终端入口", "请先将本机 DSH 启动器路径设为 DSH_WORKSPACE_CLI 环境变量。公开版不附带启动器。\nDSH 日常终端入口")
+        text = text.replace("The headless CLI is the normal terminal entry.",
+                            "Set DSH_WORKSPACE_CLI to your local headless launcher. The public template omits host launchers.")
+        text = text.replace(launcher, "& $env:DSH_WORKSPACE_CLI")
     for pattern, repl in _compile_substitutions():
         text = pattern.sub(repl, text)
     if text.lstrip().startswith("{"):

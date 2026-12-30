@@ -5,7 +5,7 @@
 涉及所有者的人物关系、经历、履历、价值观、本人写作或个人回顾时，先查询已有正式记录。
 普通开发、公共写作及泛聊不默认读取私人正文。索引只提供定位，不授予写入或公开权限。
 
-1. 从 `PROJECT_CONTEXT/references/external_projects.yaml` 的私人档案登记取得根目录；不在其他盘或目录搜索个人信息。
+1. 从 `workspace projects resolve self-archive` 的私人档案登记取得根目录；不在其他盘或目录搜索个人信息。
 2. 读取该库 AGENTS 和 README，使用 ai-workbench 的共用命令 `scripts/run_personal_archive.py query --root <登记根目录> --text <本次主题>`。
 3. 仅采用与任务有关的已确认条目。保留事实、自述与解释的区别，检查适用时间和冲突；必要时向本人说明未知项。
 4. 向当前模型提供必要结果。本人允许这一数据流，但不允许公开发布或发送整库。结果缺失不表示事情未发生。

@@ -37,7 +37,7 @@ manifest 的 staging 根；成功后清理。排错暂留的 checkout 也应在�
 所有修补回到 Workspace 源文件，不直接修改公开 checkout。
 
 公开根目录的入门、初始化和路径映射文档来自 `USAGE_GUIDES/QUICK_START/`。
-路径变量见 [路径映射参考](../USAGE_GUIDES/QUICK_START/path_mapping_reference.md)。
+路径变量见 [路径映射参考](../PATH_MAPPING_REFERENCE.md)。
 
 ## 排错参考
 

@@ -21,6 +21,8 @@ def launcher_content() -> str:
         [
             "@echo off",
             f"rem {MARKER}",
+            '@setlocal DisableDelayedExpansion',
+            '@set "WORKSPACE_CALLER_DIR=%CD%"',
             (
                 "@setlocal EnableDelayedExpansion"
                 ' & set "PYTHONUTF8=1" & set "WORKSPACE_LAUNCHER_PATH=%~f0"'

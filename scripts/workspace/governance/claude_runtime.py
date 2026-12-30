@@ -8,6 +8,7 @@ import os
 import shlex
 
 from scripts.workspace import task_records
+from scripts.workspace.governance import adapters
 from scripts.workspace.governance.actors import require_task_actor
 
 
@@ -33,13 +34,13 @@ def session_record(session_id: str, explicit: str | None = None) -> str:
 
 
 def check_shell(record_id: str, command: str) -> None:
-    _, record = task_records.read_record(record_id)
-    words = [part.strip('\"\'') for part in shlex.split(command, posix=False)]
-    if words[:2] == ["git", "-C"]:
-        raise ValueError("Claude (basic_developer) cannot run git -C cross-worktree delivery commands")
-    if record.get("status") != "in_progress":
-        raise ValueError("Claude (basic_developer) requires an active in_progress TASK; delivery and audit-close belong to structural maintainers")
-    require_task_actor(record_id, "claude", "workspace_write")
+    adapter = adapters.get_platform_adapter("claude")
+    adapter.authorize_shell(
+        record_id=record_id,
+        command=command,
+        read_record_fn=task_records.read_record,
+        require_task_actor_fn=require_task_actor,
+    ).require_allowed()
 
 
 def main() -> int:

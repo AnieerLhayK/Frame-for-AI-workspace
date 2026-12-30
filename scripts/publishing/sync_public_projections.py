@@ -9,6 +9,7 @@ command without adding another hand-maintained dispatch table.
 from __future__ import annotations
 
 import argparse
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -67,15 +68,20 @@ def build_parser(publisher_ids: Sequence[str]) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Regenerate and verify all registered public projections."
     )
-    parser.add_argument("--record-id", required=True, help="Active external_write task record.")
+    parser.add_argument("--list", action="store_true", help="List registered public projection targets and exit.")
+    parser.add_argument("--format", choices=("text", "json"), default="text", help="Output format for --list.")
+    parser.add_argument("--record-id", help="Active external_write task record (required unless --list).")
     parser.add_argument("--agent", default="codex", help="Registered publishing agent.")
     parser.add_argument(
         "--publisher",
+        "--target",
+        dest="publisher",
         action="append",
         choices=publisher_ids,
         help="Synchronize only this registered publisher; repeat to select several.",
     )
     publish_mode = parser.add_mutually_exclusive_group()
+    publish_mode.add_argument("--dry-run", action="store_true", help="Verify generated projections without pushing (default).")
     publish_mode.add_argument("--push", action="store_true", help="Commit and push each generated projection.")
     publish_mode.add_argument("--preview", action="store_true", help="Preview one selected projection on a temporary branch in its registered remote, then delete it.")
     parser.add_argument("--force-dirty", action="store_true", help="Allow a preview from a dirty source worktree.")
@@ -112,38 +118,43 @@ def sync_publishers(
     force_dirty: bool = False,
     runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
 ) -> int:
-    """Run every selected publisher and report all results."""
+    """Run every selected publisher through the unified PublishPlan pipeline."""
+    from scripts.publishing import publish_pipeline
+
+    mode: publish_pipeline.PublishMode = "preview" if preview else ("push" if push else "dry-run")
     targets = list(selected) if selected else sorted(publishers)
-    succeeded = []
-    failures = {}
-    for publisher_id in targets:
-        command = publisher_command(
-            publishers[publisher_id],
-            record_id=record_id,
-            agent=agent,
-            push=push,
-            skip_tests=skip_tests,
-            preview=preview,
-            force_dirty=force_dirty,
-        )
-        print(f"[INFO] {publisher_id}: {' '.join(command)}")
-        try:
-            result = runner(command, cwd=WORKSPACE_ROOT, text=True)
-            if result.returncode:
-                failures[publisher_id] = f"exit {result.returncode}"
-            else:
-                succeeded.append(publisher_id)
-        except (OSError, subprocess.TimeoutExpired) as error:
-            failures[publisher_id] = str(error)
-    print(f"[SUMMARY] Succeeded: {', '.join(succeeded) or 'none'}")
-    for publisher_id, failure in failures.items():
-        print(f"[FAIL] {publisher_id}: {failure}", file=sys.stderr)
-    return 1 if failures else 0
+    plan = publish_pipeline.PublishPlan(
+        mode=mode,
+        record_id=record_id,
+        agent=agent,
+        skip_tests=skip_tests,
+        force_dirty=force_dirty,
+        targets=tuple(
+            publish_pipeline.ProjectionPlan(
+                publisher_id=publisher_id,
+                publisher_script=publishers[publisher_id],
+                staging_path=Path("."),
+                remote_url="",
+                mode=mode,
+                record_id=record_id,
+                agent=agent,
+                skip_tests=skip_tests,
+                force_dirty=force_dirty,
+            )
+            for publisher_id in targets
+        ),
+    )
+    return publish_pipeline.execute_publish_plan(
+        plan, runner=runner, workspace_root=WORKSPACE_ROOT
+    )
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    from scripts.publishing import publish_pipeline
+
+    policy = load_yaml(POLICY_PATH)
     try:
-        publishers = registered_publishers(load_yaml(POLICY_PATH))
+        publishers = registered_publishers(policy)
     except ValueError as error:
         print(f"[FAIL] public projection registry: {error}", file=sys.stderr)
         return 2
@@ -151,13 +162,50 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("[FAIL] public projection registry is empty", file=sys.stderr)
         return 2
 
-    args = build_parser(sorted(publishers)).parse_args(argv)
+    parser = build_parser(sorted(publishers))
+    args = parser.parse_args(argv)
+    if args.list:
+        entries = [
+            {
+                "publisher_id": pub_id,
+                "publisher_script": publishers[pub_id],
+            }
+            for pub_id in sorted(publishers)
+        ]
+        if args.format == "json":
+            print(json.dumps({"publishers": entries}, ensure_ascii=False, indent=2))
+        else:
+            print("Registered public projection publishers:")
+            for item in entries:
+                print(f"  - {item['publisher_id']}: {item['publisher_script']}")
+        return 0
+    if not args.record_id:
+        print("[FAIL] --record-id is required unless --list is specified", file=sys.stderr)
+        return 2
+    mode: publish_pipeline.PublishMode = (
+        "preview" if args.preview else ("push" if args.push else "dry-run")
+    )
     if args.preview and not args.publisher:
         print("[FAIL] temporary preview requires one or more explicit --publisher selections", file=sys.stderr)
         return 2
     if args.force_dirty and not args.preview:
         print("[FAIL] --force-dirty is available only for a preview", file=sys.stderr)
         return 2
+    if isinstance(policy, dict) and policy.get("managed_platform_publishers"):
+        try:
+            publish_pipeline.build_publish_plan(
+                policy,
+                args.publisher or [],
+                mode=mode,
+                record_id=args.record_id,
+                agent=args.agent,
+                skip_tests=args.skip_tests,
+                force_dirty=args.force_dirty,
+                workspace_root=WORKSPACE_ROOT,
+            )
+        except ValueError as error:
+            print(f"[FAIL] publish plan validation: {error}", file=sys.stderr)
+            return 2
     if args.push:
         error = integrated_main_error(
             git_ref("HEAD"), git_ref("refs/heads/main"), git_ref("refs/remotes/origin/main")
@@ -165,7 +213,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         if error:
             print(f"[FAIL] public projection source revision: {error}", file=sys.stderr)
             return 2
-    mode = "preview" if args.preview else ("push" if args.push else "dry-run")
     print(f"[INFO] Public projection synchronization ({mode})")
     return sync_publishers(
         publishers,
